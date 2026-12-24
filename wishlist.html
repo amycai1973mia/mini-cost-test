@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mini Cost · 待购</title>
+<script src="i18n.js"></script>
+<script src="app-shell.js"></script>
+<link rel="stylesheet" href="app-shell.css">
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="parser.js"></script>
+<script src="preprocess.js"></script>
+<script src="mini-cost.js"></script>
+<style>
+input[type=file]{display:none}
+label.flabel{font-size:13px;font-weight:700;color:#4b5560;display:block;margin:0 0 4px 2px}
+input.field{width:100%;box-sizing:border-box;font-size:17px;padding:10px 12px;border:1.5px solid #c9cfd6;border-radius:10px;background:#fff;min-height:48px;margin:0 0 12px}
+.crow{padding:12px 16px;border-bottom:1px solid #eef0f3}
+.crow:last-child{border-bottom:0}
+.crow .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.crow .top label{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}
+button.rowdel{all:unset;box-sizing:border-box;color:#b00020;font-size:22px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+button.addrow{all:unset;box-sizing:border-box;display:block;width:100%;text-align:center;color:#005daa;font-weight:600;font-size:15px;min-height:44px;margin-top:8px;cursor:pointer}
+button.addhist{all:unset;box-sizing:border-box;color:#0a7a42;font-weight:700;font-size:14px;border:1.5px solid #0a7a42;border-radius:10px;padding:8px 10px;cursor:pointer;white-space:nowrap}
+.progress{height:8px;background:#e5e5e5;border-radius:99px;overflow:hidden;margin-top:8px}
+.progress>i{display:block;height:100%;background:#005daa;width:40%;animation:pp 1.2s infinite alternate}
+@keyframes pp{from{margin-left:0}to{margin-left:60%}}
+</style></head>
+<body class="shell"><main>
+
+<!-- A5 待购（第 1 层） -->
+<section id="view-home" class="view">
+  <div class="appbar"><h1 data-i18n>待购</h1><button type="button" class="txtbtn" id="goHistory" data-i18n>从买过的记录添加</button></div>
+  <div class="cardx pad" id="ocrCard" style="display:none;margin-bottom:12px"><div id="ocrStatus" class="small"></div><div class="progress"><i></i></div></div>
+  <input class="searchbox" id="wSearch" type="search" data-i18n-ph placeholder="搜索商品、代码或日期" autocomplete="off">
+  <div id="queryList"><div class="cardx"><div class="empty" data-i18n>读取中…</div></div></div>
+  <button type="button" class="fab" id="fabWish">＋ <span data-i18n>添加待购</span></button>
+</section>
+
+<!-- 手工录入（第 2 层） -->
+<section id="view-manual" class="view" style="display:none">
+  <div class="appbar"><button type="button" class="back" data-back aria-label="‹">‹</button><h1 data-i18n>手工录入</h1></div>
+  <div class="cardx pad">
+    <label class="flabel" data-i18n>商品代码</label><input class="field" id="mCode" inputmode="numeric" data-i18n-ph placeholder="例如 1412124">
+    <label class="flabel" data-i18n>商品名称</label><input class="field" id="mName" data-i18n-ph placeholder="例如 QUICK OATS">
+    <label class="flabel" data-i18n>当前价格 $</label><input class="field" id="mPrice" inputmode="decimal" data-i18n-ph placeholder="例如 11.99">
+    <button type="button" class="btnx ok" id="manualSave" data-i18n>加入待购</button>
+  </div>
+</section>
+
+<!-- 核对待购（第 2 层）：不点确认就不存 -->
+<section id="view-confirm" class="view" style="display:none">
+  <div class="appbar"><button type="button" class="back" data-back aria-label="‹">‹</button><h1 data-i18n>核对待购</h1><span class="step" data-i18n>第 2 步，共 2 步</span></div>
+  <p class="small" id="confirmCount" style="margin:0 4px 8px"></p>
+  <div class="cardx" id="confirmRows"></div>
+  <button type="button" class="addrow" id="addRowBtn" data-i18n>＋ 加一行</button>
+  <div class="savebar" style="margin:16px -16px -24px">
+    <button type="button" class="btnx ok" id="confirmSave" data-i18n>加入待购</button>
+    <button type="button" class="lnk" id="confirmBack" data-i18n>取消</button>
+  </div>
+</section>
+
+<!-- 从买过的记录添加（第 2 层） -->
+<section id="view-history" class="view" style="display:none">
+  <div class="appbar"><button type="button" class="back" data-back aria-label="‹">‹</button><h1 data-i18n>从买过的记录添加</h1></div>
+  <div class="cardx" id="historyList"></div>
+</section>
+
+<!-- 待购商品详情（第 2 层） -->
+<section id="view-item" class="view" style="display:none">
+  <div class="appbar"><button type="button" class="back" data-back aria-label="‹">‹</button><h1 data-i18n>商品详情</h1></div>
+  <div id="itemBody"></div>
+</section>
+</main>
+
+<!-- 添加待购（底部弹出面板） -->
+<div class="sheetwrap" id="addSheet" role="dialog" aria-modal="true">
+  <div class="sheet">
+    <div class="grab"></div>
+    <h2 data-i18n>添加待购</h2>
+    <label class="opt" for="fileCamera"><span class="i">🏷️</span><span><span class="l" data-i18n>拍价签</span></span></label>
+    <label class="opt" for="fileAlbum"><span class="i">🖼️</span><span><span class="l" data-i18n>从相册选</span></span></label>
+    <button type="button" class="opt" id="goManual"><span class="i">✍️</span><span><span class="l" data-i18n>手工录入</span></span></button>
+    <button type="button" class="btnx sec" data-close-sheet data-i18n>取消</button>
+  </div>
+</div>
+<input id="fileCamera" type="file" accept="image/*" capture="environment">
+<input id="fileAlbum" type="file" accept="image/*" multiple>
+<script>
+const $=id=>document.getElementById(id);
+const T=(k,v)=>I18N.T(k,v);
+function esc(s){ return Shell.esc(s); }
+const SRC={manual:'手工录入',history:'从买过的记录添加',photo:'拍价签'};
+let curView='home';
+function show(view){ ['home','manual','confirm','history','item'].forEach(v=>$('view-'+v).style.display=(v===view?'block':'none')); curView=view; document.body.classList.toggle('notabs',view==='confirm'); window.scrollTo(0,0); if(view==='home') renderQuery(); }
+function msg(t){ Shell.toast(t); }
+const CloudP=import('./firebase-app.js').then(()=>window.Cloud);
+// 已入库 = 云端总库（Firebase）。增、查、删都直接对云端。
+async function wAdd(rec){ const C=await CloudP; return C.wishAdd(rec); }
+async function wAll(){ const C=await CloudP; return (await C.wishAll()).map(normalizeRec); }
+async function wDelete(id){ const C=await CloudP; return C.wishDelete(id); }
+// 旧记录的价格曾存放在附带文字里，读出为独立 price 字段；新记录直接存 price。旧附带文字不再显示。
+function normalizeRec(r){ const o={...r}; if(o.price===undefined||o.price===null||o.price===''){ const m=String(o.note||'').match(/参考价\s*\$\s*([0-9]+(?:\.[0-9]{1,2})?)/); if(m) o.price=m[1]; }
+  o.note=''; return o; }
+function entryDateOf(r){ if(!r.created_at) return ''; if(/^\d{4}-\d{2}-\d{2}/.test(r.created_at)) return r.created_at.slice(0,10); const d=new Date(r.created_at); if(!isNaN(d)) return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); return String(r.created_at); }
+function localNowISO(){ const d=new Date(); const p=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds()); }
+function priceNum(r){ const v=parseFloat(r.price); return isNaN(v)?null:v; }
+function clearCurrent(){ confirmItems=[]; $('fileCamera').value=''; $('fileAlbum').value=''; $('ocrStatus').textContent=''; $('ocrCard').style.display='none'; $('confirmRows').innerHTML=''; }
+function showDone(text){ msg(text); show('home'); }
+$('confirmBack').addEventListener('click',()=>{ clearCurrent(); show('home'); });
+function hasDraft(){ if(curView==='confirm') return confirmItems.length>0; if(curView==='manual') return ['mCode','mName','mPrice'].some(id=>$(id).value.trim()!==''); return false; }
+function leaveOk(){ if(!hasDraft()) return true; if(!confirm(T('还没加入待购，离开就不保存了。确定离开？'))) return false; clearCurrent(); ['mCode','mName','mPrice'].forEach(id=>$(id).value=''); return true; }
+document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click',()=>{ if(leaveOk()) show('home'); }));
+Shell.beforeLeave=leaveOk;
+Shell.onTab=(k)=>{ if(k!=='wishlist') return false; if(leaveOk()) show('home'); return true; };
+$('fabWish').addEventListener('click',()=>Shell.openSheet('addSheet'));
+
+// 手工录入
+$('goManual').addEventListener('click',()=>{ Shell.closeSheet('addSheet'); show('manual'); });
+$('manualSave').addEventListener('click',async()=>{
+  const code=$('mCode').value.trim(), name=$('mName').value.trim();
+  if(!code && !name){ alert(T('请至少填商品名称或代码。')); return; }
+  const r=await wAdd({item_code:code,item_name:name,price:$('mPrice').value.trim(),source:'manual',created_at:localNowISO()});
+  $('mCode').value=$('mName').value=$('mPrice').value='';
+  clearCurrent(); showDone(r==='dup'?T('这个商品已经在待购清单里了。'):T('已加入待购 ✓ 共 {n} 件',{n:1}));
+});
+// A5 列表：搜索（名称、代码、日期）
+let _wCache=[];
+$('wSearch').addEventListener('input',()=>renderQuery(true));
+async function renderQuery(useCache){
+  const box=$('queryList');
+  try{
+    if(!useCache) _wCache=await wAll();
+    const q=$('wSearch').value.trim().toLowerCase();
+    let rows=_wCache.filter(r=>!q || [r.item_code,r.item_name,entryDateOf(r),r.price].some(x=>String(x??'').toLowerCase().includes(q)));
+    rows.sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
+    if(!rows.length){ box.innerHTML='<div class="cardx"><div class="empty">'+esc(_wCache.length?T('没有找到'):T('还没有待购商品，点「添加待购」开始'))+'</div></div>'; return; }
+    const card=document.createElement('div'); card.className='cardx';
+    rows.forEach(r=>{ const pv=priceNum(r); const row=document.createElement('div'); row.className='row';
+      row.innerHTML='<div class="m"><div class="t">'+esc(r.item_name||T('（无名称）'))+'</div><div class="d">'+esc((r.item_code||T('无代码'))+' · '+(pv===null?'—':'$'+pv.toFixed(2)))+'</div></div><div class="chev">›</div>';
+      row.addEventListener('click',()=>openItem(r)); card.appendChild(row); });
+    box.innerHTML=''; box.appendChild(card);
+  }catch(e){ box.innerHTML='<div class="cardx"><div class="empty warn">'+esc(T('读取失败：{e}',{e:(e.message||e)}))+'</div></div>'; }
+}
+let _item=null;
+function openItem(r){ _item=r; show('item'); renderItem(); }
+function renderItem(){ const r=_item; if(!r) return; const pv=priceNum(r);
+  const kv=(k,v)=>'<div class="kv"><span>'+esc(T(k))+'</span><b>'+esc(v)+'</b></div>';
+  $('itemBody').innerHTML='<div class="cardx pad"><div class="row static" style="padding:0;min-height:0"><div class="m"><div class="t">'+esc(r.item_name||T('（无名称）'))+'</div></div></div><div style="margin-top:8px">'+kv('商品代码',r.item_code||T('无代码'))+kv('当前价格',pv===null?'—':'$'+pv.toFixed(2))+kv('录入日期',entryDateOf(r))+kv('来源',T(SRC[r.source]||r.source||''))+'</div></div><div style="margin-top:16px"><button type="button" class="btnx danger" id="itemDel">'+esc(T('删除'))+'</button></div>';
+  $('itemDel').addEventListener('click',async()=>{ if(confirm(T('确定从待购清单删除这一条吗？'))){ await wDelete(r.id); msg(T('已删除')); show('home'); } });
+}
+// 拍照/相册识别 -> 核对页（不点确认不保存）
+let confirmItems=[];
+function renderConfirm(){
+  $('confirmCount').textContent=T('识别到 {n} 件，点任意一项即可修改',{n:confirmItems.length});
+  const box=$('confirmRows'); box.innerHTML='';
+  if(!confirmItems.length) box.innerHTML='<div class="empty">'+esc(T('没识别出商品，可以点「＋ 加一行」手填。'))+'</div>';
+  confirmItems.forEach((it,i)=>{ const d=document.createElement('div'); d.className='crow rec';
+    d.innerHTML='<div class="top"><label><input type="checkbox" class="c-check" '+(it.checked?'checked':'')+' style="transform:scale(1.3)"> '+esc(T('要加入'))+'</label><button type="button" class="rowdel" title="'+esc(T('删除这行'))+'">✕</button></div>'
+      +'<label class="flabel">'+esc(T('商品代码'))+'</label><input class="field c-code" inputmode="numeric" value="'+esc(it.item_code||'')+'">'
+      +'<label class="flabel">'+esc(T('商品名称'))+'</label><input class="field c-name" value="'+esc(it.item_name||'')+'">'
+      +'<label class="flabel">'+esc(T('当前价格 $'))+'</label><input class="field c-price" inputmode="decimal" value="'+esc(it.price??'')+'">';
+    d.querySelector('.rowdel').addEventListener('click',()=>{ syncConfirm(); confirmItems.splice(i,1); renderConfirm(); });
+    box.appendChild(d); });
+}
+function syncConfirm(){ document.querySelectorAll('#confirmRows .rec').forEach((d,i)=>{ if(!confirmItems[i])return;
+  confirmItems[i].checked=d.querySelector('.c-check').checked; confirmItems[i].item_code=d.querySelector('.c-code').value.trim();
+  confirmItems[i].item_name=d.querySelector('.c-name').value.trim(); confirmItems[i].price=d.querySelector('.c-price').value.trim(); }); }
+$('addRowBtn').addEventListener('click',()=>{ syncConfirm(); confirmItems.push({item_code:'',item_name:'',price:'',checked:true}); renderConfirm(); });
+$('confirmSave').addEventListener('click',async()=>{ syncConfirm(); let added=0,dup=0;
+  for(const it of confirmItems){ if(!it.checked || (!it.item_code && !it.item_name)) continue;
+    const r=await wAdd({item_code:it.item_code,item_name:it.item_name,price:String(it.price||''),source:'photo',created_at:localNowISO()}); r==='dup'?dup++:added++; }
+  clearCurrent(); showDone(T('已加入待购 ✓ 共 {n} 件',{n:added})+(dup?T('，{d} 件已经在清单里，跳过了。',{d:dup}):'')); });
+// 商品牌解析（待购专用）：只抽代码 / 名称 / 项目价格三项，一张牌一件。
+// 价格规则（用户 2026-10-18 拍板）：牌上有打折时只记原始价格，不记折扣金额、也不记折后价。
+// 识别到「负数折扣 + 折后价」结构时，优先取折扣上方印的原价；没印原价时用「折后价 + 折扣金额」算回。
+// 每单位小价（.367 这类小于 1 元）与另收的附加费金额不当作价格；有效期、产地不当作名称主体。
+function signParse(text){
+  const texts=String(text||'').split(/\n/).map(s=>s.trim()).filter(Boolean);
+  if(!texts.length) return [];
+  const norm=s=>s.toUpperCase().replace(/[^A-Z0-9.\-]/g,'');
+  let code='', codeIdx=-1;
+  for(let i=0;i<Math.min(6,texts.length);i++){ if(/^\d{5,7}$/.test(texts[i].trim())){ code=texts[i].trim(); codeIdx=i; break; } }
+  if(!code) for(let i=0;i<Math.min(6,texts.length);i++){ if(/20\d{2}[/\-]/.test(texts[i])) continue; const m=texts[i].match(/\b(\d{5,7})\b/); if(m){ code=m[1]; codeIdx=i; break; } }
+  const cands=[]; let perUnitNext=false;
+  texts.forEach((tx,i)=>{ const n=norm(tx); const isPer=n.includes('PRICEPER'); const isEco=n.includes('ECOFEE')||n.startsWith('+ECO');
+    for(const m of tx.matchAll(/-?\d{1,4}\.\d{2}|-?\.\d{3}\b/g)){ const v=parseFloat(m[0]); if(isNaN(v)) continue;
+      if(isEco) continue; if(v>=0 && v<1) continue; if(/\d+\.\d{2}\s*(kg|lb)/i.test(tx)) continue; if(perUnitNext && !n.includes('SELLPRICE') && v<2) continue;
+      cands.push({i,v,neg:v<0||m[0].startsWith('-'),line:n,savings:false}); }
+    perUnitNext=isPer; });
+  let savings=null, savingsIdx=null, register=null;
+  for(const c of cands){ if(c.line.includes('INSTANTSAVINGS') && !c.neg){ savings=Math.abs(c.v); savingsIdx=c.i; c.savings=true; } else if(c.neg){ savings=Math.abs(c.v); savingsIdx=c.i; c.savings=true; } }
+  for(const c of cands){ if(!c.savings && c.line.includes('PRICEATREGISTER')) register=c.v; }
+  if(register===null && savingsIdx!==null){ const after=cands.filter(c=>!c.savings&&!c.neg&&c.i>savingsIdx); if(cands.some(c=>!c.savings&&c.i<savingsIdx) && after.length) register=after[0].v; }
+  let price=null;
+  if(savings!==null){ const before=cands.filter(c=>!c.savings&&!c.neg&&c.v!==register&&(savingsIdx===null||c.i<savingsIdx));
+    const others=cands.filter(c=>!c.savings&&!c.neg&&c.v!==register);
+    if(before.length) price=before[0].v; else if(others.length) price=others[0].v; else if(register!==null) price=Math.round((register+savings)*100)/100;
+  } else { const sell=cands.filter(c=>c.line.includes('SELLPRICE')); if(sell.length) price=sell[0].v; else if(cands.length) price=Math.max(...cands.map(c=>c.v)); }
+  const stopMarks=['PRODUCTOF','PRICEPER','SELLPRICE','PRICEATREGISTER','INSTANTSAVINGS','ECOFEE','MADEIN'];
+  const nameParts=[]; const startI=codeIdx>=0?codeIdx+1:0;
+  for(let k=startI;k<texts.length;k++){ const tx=texts[k], n=norm(tx);
+    if(stopMarks.some(s=>n.includes(s)) || n.startsWith('PRODUCT')) break;
+    if(n.startsWith('EXP') || /20\d{2}-\d{2}-\d{2}/.test(tx)) break;
+    if(/^[•·●+]/.test(tx.trim())) break;
+    if(/^-?\d{1,4}\.\d{2}$/.test(tx.trim())) break;
+    const cleaned=tx.replace(/\b\d{5,7}\b/g,' ').replace(/-?\d{1,4}\.\d{2}/g,' ').replace(/\$/g,' ').replace(/\s+/g,' ').trim().replace(/^[ .,-]+|[ .,-]+$/g,'');
+    const isWeight=/^\d+(\.\d+)?\s*(kg|lb|g)$/i.test(cleaned);
+    if((cleaned.replace(/[^A-Za-z]/g,'').length>=2) || isWeight) nameParts.push(cleaned);
+    if(isWeight) break; // 重量规格行是名称块的最后一行，其后是价格区
+    if(nameParts.length>=4) break; }
+  const name=nameParts.join(' ');
+  return (code||name||price!==null)?[{item_code:code,item_name:name,price:(price===null?'':price),checked:true}]:[];
+}
+const signFallback=signParse;
+let _paddleOcr=null;
+function signScore(items){ if(!items||!items.length) return -1; const it=items[0]; let s=0; if(it.item_code) s+=40; if(it.price!==''&&it.price!==null&&it.price!==undefined) s+=40; if(it.item_name) s+=Math.min(it.item_name.length,20); if(it.item_name&&it.item_name.length>70) s-=20; return s; }
+async function paddleSignItems(canvas){
+  if(!_paddleOcr){ const mod=await import('https://cdn.jsdelivr.net/npm/@paddleocr/paddleocr-js@0.4.2/+esm'); _paddleOcr=await mod.PaddleOCR.create({lang:'en', ocrVersion:'PP-OCRv5', worker:false, ortOptions:{backend:'wasm'}}); }
+  const blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',0.92));
+  const [result]=await _paddleOcr.predict(blob);
+  const items=(result&&result.items)?result.items:(Array.isArray(result)?result:[]);
+  const toks=(items||[]).map(it=>{ const poly=it.poly||it.box||[]; let xs=[],ys=[]; if(Array.isArray(poly)) for(const pt of poly){ if(Array.isArray(pt)){ xs.push(pt[0]); ys.push(pt[1]); } }
+    return {text:String(it.text||'').trim(), cx:xs.length?Math.min(...xs):0, cy:ys.length?ys.reduce((a,b)=>a+b,0)/ys.length:0, h:ys.length?(Math.max(...ys)-Math.min(...ys)):20}; }).filter(x=>x.text);
+  toks.sort((a,b)=>a.cy-b.cy||a.cx-b.cx); const lines=[];
+  for(const tk of toks){ const tol=Math.max(15,tk.h*0.6); if(lines.length&&Math.abs(tk.cy-lines[lines.length-1].cy)<=tol) lines[lines.length-1].push(tk); else lines.push([tk]); }
+  const text=lines.map(ln=>[...ln].sort((a,b)=>a.cx-b.cx).map(x=>x.text).join(' ')).join('\n');
+  return signParse(text);
+}
+async function loadScaledCanvas(file){
+  const bmp=await createImageBitmap(file); const target=1200;
+  const scale=bmp.width>target?target/bmp.width:1;
+  const cv=document.createElement('canvas'); cv.width=Math.round(bmp.width*scale); cv.height=Math.round(bmp.height*scale);
+  cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height); return cv;
+}
+async function doOCR(files){
+  const list=[...(files||[])].filter(Boolean); if(!list.length) return;
+  show('home'); confirmItems=[]; $('ocrCard').style.display='block';
+  try{ const worker=await Tesseract.createWorker('eng');
+    async function ocrOne(src){ const {data}=await worker.recognize(src); const lines=(data.text||'').split(/\n/).map(s=>s.trim()).filter(Boolean).map(s=>({text:s,conf:(data.confidence?data.confidence/100:0.5)})); return {parsed:parseReceipt(lines), text:data.text||''}; }
+    for(let idx=0; idx<list.length; idx++){
+      const file=list[idx];
+      $('ocrStatus').textContent=T('正在识别第 {i}/{n} 张照片…',{i:idx+1,n:list.length});
+      let got=null;
+      // 商品牌专用：先把原图等比缩到 1200 宽直接识别（不裁单据区域），再只抽三项
+      let scaledCv=null;
+      try{ scaledCv=await loadScaledCanvas(file); got=await ocrOne(scaledCv); }catch(e){ got=null; }
+      if(got){ let signItems=signParse(got.text);
+        if(signScore(signItems)<70 && scaledCv){ // 代码或价格没认全时，用更强的识别再试一次（第一次要下载模型，会慢一点）
+          $('ocrStatus').textContent=T('第一次没认全，正在用更强的识别再试一次…');
+          try{ const pItems=await paddleSignItems(scaledCv); if(signScore(pItems)>signScore(signItems)) signItems=pItems; }catch(e){}
+        }
+        if(signItems.length && signItems[0].price!=='' && (signItems[0].item_code||signItems[0].item_name)){ confirmItems.push(...signItems); continue; } }
+      try{ const prep=await preprocessReceipt(file); got=await ocrOne(prep.grayCanvas);
+        const good=(got.parsed.items||[]).filter(it=>!it.is_discount && !it.is_fee && (it.item_code||it.item_name)).length;
+        if(good<1){ const p2=await ocrOne(prep.otsuCanvas); const g2=(p2.parsed.items||[]).filter(it=>!it.is_discount && !it.is_fee && (it.item_code||it.item_name)).length; if(g2>good) got=p2; }
+      }catch(e){ got=await ocrOne(file); }
+      let items=signParse(got.text);
+      if(!items.length || items[0].price===''){ const mapped=(got.parsed.items||[]).filter(it=>!it.is_discount && !it.is_fee).map(it=>({item_code:it.item_code||'',item_name:it.item_name||'',price:(it.price===''||it.price==null?'':it.price),checked:true})); if(mapped.length) items=mapped; }
+      else if(items.length===1 && (!items[0].item_name || /^(ITEM|COSTCO)$/i.test(items[0].item_name.trim()))){ const fb=signFallback(got.text); if(fb.length && fb[0].item_name) items[0].item_name=fb[0].item_name; }
+      confirmItems.push(...items);
+    }
+    await worker.terminate();
+    $('ocrCard').style.display='none'; renderConfirm(); show('confirm');
+  }catch(e){ $('ocrStatus').textContent=T('识别没成功：{e}，可以改用手工录入。',{e:(e.message||e)}); }
+}
+$('fileCamera').addEventListener('change',e=>{ Shell.closeSheet('addSheet'); doOCR(e.target.files); });
+$('fileAlbum').addEventListener('change',e=>{ Shell.closeSheet('addSheet'); doOCR(e.target.files); });
+// 从买过的记录添加（读云端已入库小票）
+$('goHistory').addEventListener('click',async()=>{ show('history'); const box=$('historyList'); box.innerHTML='<div class="empty">'+esc(T('读取中…'))+'</div>';
+  try{ const recs=await (await CloudP).receiptsAll();
+    const seen=new Map(); recs.forEach(r=>(r.items||[]).forEach(it=>{ if(it.is_discount||it.is_fee) return; if(it.item_code||it.item_name) seen.set((it.item_code||'')+'|'+(it.item_name||''),it); }));
+    const items=[...seen.values()]; box.innerHTML=items.length?'':'<div class="empty">'+esc(T('还没有已入库的小票。先在「小票」里添加一张，这里就会出现。'))+'</div>';
+    items.forEach(it=>{ const d=document.createElement('div'); d.className='row static';
+      d.innerHTML='<div class="m"><div class="t">'+esc(it.item_name||'')+'</div><div class="d">'+esc((it.item_code||T('无代码'))+(it.price!=null&&it.price!==''?' · $'+Number(it.price).toFixed(2):''))+'</div></div>';
+      const b=document.createElement('button'); b.type='button'; b.className='addhist'; b.textContent=T('加入待购');
+      b.addEventListener('click',async()=>{ const r=await wAdd({item_code:it.item_code||'',item_name:it.item_name||'',price:it.price!=null?String(it.price):'',source:'history',created_at:localNowISO()}); msg(r==='dup'?T('这个商品已经在待购清单里了。'):T('已加入待购 ✓ 共 {n} 件',{n:1})); });
+      d.appendChild(b); box.appendChild(d); });
+  }catch(e){ box.innerHTML='<div class="empty warn">'+esc(T('读取失败：{e}',{e:(e.message||e)}))+'</div>'; }
+});
+window.addEventListener('langchange',()=>{ I18N.apply(document); Shell.tabbar('wishlist'); if(curView==='home') renderQuery(true); if(curView==='item') renderItem(); if(curView==='confirm'){ syncConfirm(); renderConfirm(); } });
+Shell.tabbar('wishlist'); I18N.apply(document);
+renderQuery();
+</script>
+</body></html>

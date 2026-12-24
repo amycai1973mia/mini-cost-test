@@ -1,0 +1,112 @@
+/* 方案 A（2026-12-16）共用外观：底部三个标签、顶栏、卡片、列表行、状态标签、筛选、搜索、底部弹出面板。
+   所有文字放在 i18n.js 的中英文对照表里；宽度按较长的英文定。 */
+:root{--blue:#005daa;--green:#0a7a42;--red:#b00020;--ink:#1b1f23;--mute:#5b6570;--line:#eef0f3;--bg:#f3f5f8}
+html,body{margin:0;padding:0}
+body.shell{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",Roboto,sans-serif;font-size:16px;line-height:1.4;-webkit-tap-highlight-color:transparent}
+body.shell main{max-width:480px;margin:0 auto;padding:0 0 96px;box-sizing:border-box}
+body.shell .view{padding:12px 16px 24px}
+/* 顶栏：左上角「‹」返回，右侧语言快捷按钮 / 设置 */
+.appbar{position:sticky;top:0;z-index:20;height:56px;display:flex;align-items:center;gap:8px;padding:0 8px 0 16px;background:#fff;border-bottom:1px solid #e6e9ee;margin:-12px -16px 12px}
+.appbar h1{font-size:20px;margin:0;font-weight:700;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.appbar .step{font-size:13px;color:var(--mute);white-space:nowrap;padding-right:8px}
+button.back{all:unset;box-sizing:border-box;width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-size:30px;color:var(--blue);margin-left:-12px;cursor:pointer}
+button.iconbtn{all:unset;box-sizing:border-box;min-width:44px;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;font-size:22px;cursor:pointer;padding:0 6px}
+button.txtbtn{all:unset;box-sizing:border-box;min-height:44px;display:flex;align-items:center;font-size:15px;font-weight:600;color:var(--blue);padding:0 8px;cursor:pointer;white-space:nowrap}
+button.langbtn{all:unset;box-sizing:border-box;font-size:14px;font-weight:700;color:var(--blue);border:1.5px solid #c9d6e8;border-radius:16px;height:32px;min-width:52px;padding:0 10px;display:flex;align-items:center;justify-content:center;cursor:pointer;white-space:nowrap}
+/* 底部三个标签（常驻） */
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;height:64px;padding-bottom:env(safe-area-inset-bottom);background:#fff;border-top:1px solid #e1e5ea;display:flex;justify-content:center}
+.tabbar .tabs{display:flex;width:100%;max-width:480px}
+.tabbar a.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--mute);font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap}
+.tabbar a.tab .i{font-size:22px;line-height:1;filter:grayscale(1);opacity:.7}
+.tabbar a.tab.on{color:var(--blue)}
+.tabbar a.tab.on .i{filter:none;opacity:1}
+body.notabs .tabbar{display:none}
+body.notabs main{padding-bottom:24px}
+/* 卡片和列表 */
+.sec{font-size:13px;font-weight:700;color:var(--mute);margin:16px 4px 8px}
+.sec.first{margin-top:4px}
+.cardx{background:#fff;border-radius:16px;box-shadow:0 1px 3px rgba(0,0,0,.06);overflow:hidden}
+.cardx.pad{padding:16px}
+.hero{background:var(--blue);color:#fff;border-radius:16px;padding:16px}
+.hero .k{font-size:14px;opacity:.9}
+.hero .v{font-size:28px;font-weight:800;margin-top:4px;line-height:1.2}
+.hero .s{font-size:14px;opacity:.9;margin-top:4px}
+.row{display:flex;align-items:center;gap:12px;padding:12px 16px;min-height:64px;border-bottom:1px solid var(--line);background:#fff;cursor:pointer;box-sizing:border-box}
+.row:last-child{border-bottom:0}
+.row.static{cursor:default}
+.row .m{flex:1;min-width:0}
+.row .t{font-size:16px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.row .d{font-size:13px;color:var(--mute);margin-top:2px;line-height:1.35}
+.row .r{text-align:right;flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.row .amt{font-size:17px;font-weight:700;white-space:nowrap}
+.row .chev{color:#9aa3ad;font-size:22px;flex-shrink:0}
+.row.more .t{color:var(--blue)}
+.row.hl{background:#fff8e1}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{display:inline-flex;align-items:center;font-size:12px;font-weight:700;border-radius:999px;padding:3px 8px;line-height:1.3;white-space:nowrap}
+.chip.blue{background:#e3eefb;color:var(--blue)}
+.chip.yellow{background:#fff1c2;color:#7a5600}
+.chip.green{background:#e3f3e8;color:var(--green)}
+.chip.grey{background:#eceff3;color:#4b5560}
+.chip.red{background:#fde8ec;color:var(--red)}
+.empty{padding:16px;color:var(--mute);font-size:14px;text-align:center}
+/* 筛选（分段）和搜索 */
+.seg{display:flex;background:#e6eaf0;border-radius:12px;padding:4px;margin-bottom:12px}
+.seg button{all:unset;box-sizing:border-box;flex:1;min-height:40px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600;color:#4b5560;border-radius:9px;text-align:center;padding:4px 6px;cursor:pointer;white-space:nowrap}
+.seg button.on{background:#fff;color:var(--blue);box-shadow:0 1px 2px rgba(0,0,0,.1)}
+input.searchbox{width:100%;box-sizing:border-box;height:44px;border-radius:12px;background:#e9edf2;border:0;padding:0 12px 0 36px;font-size:16px;margin:0 0 12px;color:var(--ink);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%236b7480' stroke-width='2.5'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:12px center}
+/* 右下角添加按钮 */
+button.fab{all:unset;box-sizing:border-box;position:fixed;right:max(16px,calc(50% - 224px));bottom:80px;z-index:25;height:52px;border-radius:26px;background:var(--blue);color:#fff;display:flex;align-items:center;gap:6px;padding:0 20px;font-weight:700;font-size:16px;box-shadow:0 4px 12px rgba(0,93,170,.35);cursor:pointer;white-space:nowrap}
+body.notabs button.fab{display:none}
+/* 底部弹出面板 */
+.sheetwrap{position:fixed;inset:0;z-index:50;background:rgba(15,20,30,.45);display:none;align-items:flex-end;justify-content:center}
+.sheetwrap.open{display:flex}
+.sheet{width:100%;max-width:480px;background:#fff;border-radius:20px 20px 0 0;padding:12px 16px calc(20px + env(safe-area-inset-bottom));box-sizing:border-box}
+.sheet .grab{width:40px;height:5px;border-radius:3px;background:#d3d8de;margin:0 auto 12px}
+.sheet h2{font-size:18px;margin:0 4px 8px}
+.sheet .opt{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:14px;min-height:60px;padding:8px;border-radius:12px;width:100%;cursor:pointer}
+.sheet .opt:active{background:#f0f3f7}
+.sheet .opt .i{font-size:24px;width:36px;text-align:center}
+.sheet .opt .l{font-size:17px;font-weight:600;display:block}
+.sheet .opt .s{font-size:13px;color:var(--mute);display:block}
+/* 按钮：主按钮蓝色，确认入库绿色，删除/退出红色文字 */
+button.btnx{all:unset;box-sizing:border-box;width:100%;min-height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;cursor:pointer;text-align:center;padding:8px 12px;white-space:nowrap}
+button.btnx.pri{background:var(--blue);color:#fff}
+button.btnx.ok{background:var(--green);color:#fff}
+button.btnx.sec{background:#fff;color:var(--blue);border:1.5px solid #c9d6e8}
+button.btnx.danger{background:#fff;color:var(--red)}
+button.btnx:disabled{opacity:.55}
+button.btnx+button.btnx{margin-top:12px}
+button.lnk{all:unset;box-sizing:border-box;min-height:40px;display:flex;align-items:center;justify-content:center;color:var(--blue);font-weight:600;font-size:15px;cursor:pointer;width:100%}
+button.lnk.red{color:var(--red)}
+/* 设置单选 */
+.radio{margin-left:auto;width:22px;height:22px;border-radius:11px;border:2px solid #b5bdc6;box-sizing:border-box;flex-shrink:0}
+.radio.on{border:7px solid var(--blue)}
+/* 调价信息 */
+.pricebox{display:flex;gap:8px;margin-top:12px}
+.pricebox>div{flex:1;background:var(--bg);border-radius:12px;padding:10px;text-align:center}
+.pricebox .k{font-size:12px;color:var(--mute)}
+.pricebox .v{font-size:20px;font-weight:800;margin-top:2px}
+.pricebox>.save{background:#fde8ec}
+.pricebox .save .v{color:var(--red)}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:8px 0;font-size:15px;border-bottom:1px dashed #e6e9ee}
+.kv:last-child{border-bottom:0}
+.kv span{color:var(--mute)}
+.kv b{text-align:right;overflow-wrap:anywhere}
+.kv.total{font-size:17px;border-top:2px solid var(--ink);border-bottom:0;margin-top:4px;padding-top:10px}
+.warn-line{display:flex;gap:8px;align-items:flex-start;background:#fff3d6;color:#7a4f00;border-radius:10px;padding:10px 12px;font-size:14px;font-weight:600}
+/* 小票明细（详情页） */
+.item{display:flex;align-items:flex-start;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.item .code{font-size:12px;color:#7a838d}
+.item .nm{font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.item .m{flex:1;min-width:0}
+.item .p{font-size:16px;font-weight:700;text-align:right;white-space:nowrap}
+.item.hl{background:#fff8e1}
+.sub{font-size:14px;margin-top:3px;padding-left:10px}
+.sub.disc{color:#d00000;font-weight:700}
+.sub.fee{color:#3d5a80}
+.toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:60;background:#1b1f23;color:#fff;border-radius:12px;padding:10px 16px;font-size:15px;max-width:88vw;display:none;text-align:center}
+.toast.show{display:block}
+/* 核对页：底部固定「确认入库」，「重新识别」是次要文字链接 */
+.savebar{position:sticky;bottom:0;z-index:15;background:#fff;border-top:1px solid #e1e5ea;margin:16px -16px -24px;padding:12px 16px 14px;display:flex;flex-direction:column;align-items:center;gap:4px}
