@@ -115,6 +115,10 @@ body.shell #photoConfirm,body.shell #askMore{border-width:2px}
 <section id="adjustView" class="view" style="display:none">
   <div class="appbar"><h1 data-i18n>Mini Cost</h1><button type="button" class="langbtn" id="langQuick">EN</button><button type="button" class="iconbtn" id="goSettings" data-i18n-aria aria-label="设置">⚙️</button></div>
   <div class="hero" id="adjHero"><div class="k" data-i18n>近 30 天可能可调价</div><div class="v" id="adjHeroV">—</div><div class="s" id="adjHeroS"></div></div>
+  <div class="quick-entry" id="quickEntry" style="display:flex;gap:10px;margin:10px 0 4px">
+    <button type="button" class="btnx pri" id="quickAddReceipt" style="flex:1">＋ <span data-i18n>录入小票</span></button>
+    <button type="button" class="btnx sec" id="quickAddWish" style="flex:1">🛒 <span data-i18n>录入待购</span></button>
+  </div>
   <div class="cardx pad" id="testEntryAdjust" style="margin-bottom:10px"></div>
   <div class="sec" data-i18n>待处理</div>
   <div class="cardx" id="adjTodo"></div>
@@ -245,6 +249,17 @@ body.shell #photoConfirm,body.shell #askMore{border-width:2px}
     <div class="row" id="logoutRow"><div class="m"><div class="t" style="color:#b00020" data-i18n>退出登录</div></div></div>
     <div class="row" id="clearRecords"><div class="m"><div class="t" style="color:#b00020" data-i18n>清空我的全部小票</div></div></div>
   </div>
+  <div class="sec" data-i18n>AI 模块录入（API 预留）</div>
+  <div class="cardx pad" id="aiConfigCard">
+    <label class="flabel" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="aiEnabled"> <span data-i18n>启用 AI 模块录入</span></label>
+    <label class="flabel" data-i18n>API Endpoint URL</label>
+    <input class="field" id="aiEndpoint" type="url" inputmode="url" autocomplete="off" placeholder="https://">
+    <label class="flabel" data-i18n>API Key</label>
+    <input class="field" id="aiApiKey" type="password" autocomplete="off">
+    <p class="small" id="aiStatus" data-i18n>未配置</p>
+    <button type="button" class="btnx pri" id="aiSave" data-i18n>保存配置</button>
+    <button type="button" class="btnx sec" id="aiClear" data-i18n>清空配置</button>
+  </div>
   <div class="sec" data-i18n>关于</div>
   <div class="cardx"><div class="row static"><div class="m"><div class="t" data-i18n>版本</div></div><div class="small" id="appVersion">2026-12-16</div></div></div>
 </section>
@@ -257,7 +272,12 @@ body.shell #photoConfirm,body.shell #askMore{border-width:2px}
     <h2 data-i18n>添加小票</h2>
     <label class="opt" for="fileCamera"><span class="i">📷</span><span><span class="l" data-i18n>拍照</span><span class="s" data-i18n>长小票可以分几张拍</span></span></label>
     <label class="opt" for="fileAlbum"><span class="i">🖼️</span><span><span class="l" data-i18n>从相册选</span></span></label>
+    <button type="button" class="opt" id="goAiReceipt"><span class="i">🤖</span><span><span class="l" data-i18n>AI 模块录入</span></span></button>
     <button type="button" class="opt" id="goManualReceipt"><span class="i">✍️</span><span><span class="l" data-i18n>手工录入</span></span></button>
+    <div id="aiHint" style="display:none;margin-top:8px">
+      <p class="small" data-i18n>AI 模块已预留，配置 API 后即可使用</p>
+      <button type="button" class="btnx pri" id="aiGoSettings" data-i18n>去设置配置</button>
+    </div>
     <button type="button" class="btnx sec" data-close-sheet data-i18n>取消</button>
   </div>
 </div>
@@ -971,6 +991,45 @@ async function renderSettings(){
 document.querySelectorAll('#langList .row').forEach(r=>r.addEventListener('click',()=>I18N.setPref(r.dataset.lang)));
 $('logoutRow').addEventListener('click',async()=>{ const C=await CloudP; await C.logout(); location.reload(); });
 $('goSettings').addEventListener('click',()=>openView('settings'));
+
+$('quickAddReceipt').addEventListener('click',()=>Shell.openSheet('addSheet'));
+$('quickAddWish').addEventListener('click',()=>{
+  const test=window.MiniCost&&MiniCost.testMode();
+  location.href='./wishlist.html'+(test?'?test=1':'');
+});
+function refreshAiStatus(){
+  const el=$('aiStatus'); if(!el||!window.MiniCost||!MiniCost.aiReceiptParser) return;
+  const cfg=MiniCost.aiReceiptParser.getConfig();
+  $('aiEnabled').checked=!!cfg.enabled;
+  if(document.activeElement!==$('aiEndpoint')) $('aiEndpoint').value=cfg.endpoint||'';
+  if(document.activeElement!==$('aiApiKey')) $('aiApiKey').value=cfg.apiKey||'';
+  el.textContent=T(MiniCost.aiReceiptParser.status());
+}
+$('aiSave').addEventListener('click',()=>{
+  MiniCost.aiReceiptParser.saveConfig({enabled:$('aiEnabled').checked, endpoint:$('aiEndpoint').value, apiKey:$('aiApiKey').value});
+  refreshAiStatus();
+  Shell.toast(T('已保存'));
+});
+$('aiClear').addEventListener('click',()=>{
+  MiniCost.aiReceiptParser.clearConfig();
+  $('aiEnabled').checked=false; $('aiEndpoint').value=''; $('aiApiKey').value='';
+  refreshAiStatus();
+  Shell.toast(T('已清空配置'));
+});
+$('goAiReceipt').addEventListener('click',async()=>{
+  const hint=$('aiHint');
+  if(!window.MiniCost||!MiniCost.aiReceiptParser||!MiniCost.aiReceiptParser.isReady()){
+    hint.style.display='block';
+    return;
+  }
+  const result=await MiniCost.aiReceiptParser.parseReceiptImage(null);
+  hint.style.display='block';
+  if(result&&result.message) hint.querySelector('p').textContent=T(result.message);
+});
+$('aiGoSettings').addEventListener('click',()=>{ Shell.closeSheet('addSheet'); openView('settings'); refreshAiStatus(); });
+const _renderSettings0=renderSettings;
+renderSettings=async function(){ await _renderSettings0(); refreshAiStatus(); };
+
 $('langQuick').addEventListener('click',()=>I18N.setPref(I18N.lang()==='zh'?'en':'zh'));
 function syncLangUI(){
   I18N.apply(document); $('langQuick').textContent=I18N.lang()==='zh'?'EN':'中文';

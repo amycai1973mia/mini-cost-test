@@ -3,7 +3,21 @@
 // 语言选择：设置里「跟随系统（默认）/ 中文 / English」，存在本机 localStorage 'cpa_lang'；
 // 跟随系统时，系统语言是 zh 开头就用中文，其他情况用英文。
 (function(){
-const EN = {"官网优惠":"Official offer",
+const EN = {"录入小票":"Add receipt",
+"录入待购":"Add to wishlist",
+"AI 模块录入":"AI module entry",
+"AI 模块录入（API 预留）":"AI module entry (API reserved)",
+"启用 AI 模块录入":"Enable AI module entry",
+"保存配置":"Save settings",
+"清空配置":"Clear settings",
+"未配置":"Not configured",
+"已配置，等待启用":"Configured, waiting to enable",
+"已启用":"Enabled",
+"AI 模块已预留，配置 API 后即可使用":"AI module is reserved. It can be used after the API is configured.",
+"去设置配置":"Go to settings",
+"已保存":"Saved",
+"已清空配置":"Settings cleared",
+"官网优惠":"Official offer",
 "店内实拍":"In-store photo",
 "官网未注明期限":"No end date listed",
 "清仓特价":"Clearance .97",

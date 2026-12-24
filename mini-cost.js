@@ -379,6 +379,53 @@
     return classifyReceipts(testReceipts(), testSales(), SAMPLE_AS_OF);
   }
 
+
+  const AI_KEY = 'mini_cost_ai_config';
+  function aiGetConfig() {
+    const raw = readJSON(AI_KEY, null);
+    const cfg = raw && typeof raw === 'object' ? raw : {};
+    return {
+      enabled: !!cfg.enabled,
+      endpoint: String(cfg.endpoint || ''),
+      apiKey: String(cfg.apiKey || '')
+    };
+  }
+  function aiSaveConfig(cfg) {
+    const next = {
+      enabled: !!(cfg && cfg.enabled),
+      endpoint: String((cfg && cfg.endpoint) || '').trim(),
+      apiKey: String((cfg && cfg.apiKey) || '')
+    };
+    writeJSON(AI_KEY, next);
+    return aiStatus();
+  }
+  function aiClearConfig() {
+    try { localStorage.removeItem(AI_KEY); } catch (e) {}
+    return aiStatus();
+  }
+  function aiConfigured() {
+    const c = aiGetConfig();
+    return !!(c.endpoint && c.apiKey);
+  }
+  function aiIsReady() {
+    const c = aiGetConfig();
+    return !!(c.enabled && c.endpoint && c.apiKey);
+  }
+  function aiStatus() {
+    const c = aiGetConfig();
+    if (!c.endpoint && !c.apiKey) return '未配置';
+    if (c.enabled && c.endpoint && c.apiKey) return '已启用';
+    return '已配置，等待启用';
+  }
+  async function aiParseReceiptImage(fileOrDataUrl, config) {
+    const cfg = config || aiGetConfig();
+    if (!(cfg && cfg.enabled && cfg.endpoint && cfg.apiKey)) {
+      return { ok: false, reason: 'not_ready', message: 'AI 模块已预留，配置 API 后即可使用' };
+    }
+    // 预留：以后在这里调用真实 API，再把结果交给现有核对页。现在不发请求，也不记录 API Key。
+    return { ok: false, reason: 'not_implemented', message: 'AI 模块已预留，配置 API 后即可使用' };
+  }
+
   window.MiniCost = {
     netPaid, daysBetween, addDays, receiptKey, dedupeReceipts, isDuplicateReceipt,
     reviewReceipt, findSale, classifyItem, classifyReceipts, productRows,
@@ -386,6 +433,7 @@
     SAMPLE_RECEIPTS, SAMPLE_SALES, SAMPLE_AS_OF,
     testMode, setTestMode, testReceipts, testSales, currentClassification,
     addTestReceipt, deleteTestReceipt, clearTestReceipts,
-    testWishAll, testWishAdd, testWishDelete
+    testWishAll, testWishAdd, testWishDelete,
+    aiReceiptParser: { getConfig: aiGetConfig, saveConfig: aiSaveConfig, clearConfig: aiClearConfig, isReady: aiIsReady, status: aiStatus, parseReceiptImage: aiParseReceiptImage }
   };
 })();
