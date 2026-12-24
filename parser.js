@@ -290,7 +290,10 @@ function parseReceipt(inputLines){
   const feesSum=Math.round(fees.reduce((a,f)=>a+(typeof f.amount==='number'?f.amount:0),0)*100)/100;
   const fullSubSum=Math.round((itemsSum+feesSum)*100)/100;
   const fullAmountDiff=(subtotal!==null&&subtotal!==undefined)? Math.round((subtotal-fullSubSum)*100)/100 : amountDiff;
-  return {items_sum:itemsSum,fees:fees,unattached_fees:unattached_fees,fees_sum:feesSum,tax:tax,tax_confidence:tax!==null?taxConf:0.3,full_sum:fullSubSum,amount_diff:fullAmountDiff,amount_mismatch:(()=>{ const fc=fullAmountCheck(itemsSum,feesSum,tax,subtotal,total); return fc.level==='warn_large'||fc.level==='mid'; })(),store_code:store,store_confidence:storeConf,purchase_date:purchaseDate,date_confidence:purchaseDate?dateConf:0.3,total:total,total_confidence:total!==null?totalConf:0.3,subtotal:subtotal,items:merged,expected_item_count:expected,product_count:productCount,count_mismatch:expected!==null&&productCount!==expected,
+  let invoiceNumber='';
+  const inv=full.match(/(?:invoice|vice)\s*(?:number|no\.?|#)?\s*[:#]?\s*(\d{4,8})/i);
+  if(inv) invoiceNumber=inv[1];
+  return {items_sum:itemsSum,fees:fees,unattached_fees:unattached_fees,fees_sum:feesSum,tax:tax,tax_confidence:tax!==null?taxConf:0.3,full_sum:fullSubSum,amount_diff:fullAmountDiff,amount_mismatch:(()=>{ const fc=fullAmountCheck(itemsSum,feesSum,tax,subtotal,total); return fc.level==='warn_large'||fc.level==='mid'; })(),invoice_number:invoiceNumber,store_code:store,store_confidence:storeConf,purchase_date:purchaseDate,date_confidence:purchaseDate?dateConf:0.3,total:total,total_confidence:total!==null?totalConf:0.3,subtotal:subtotal,items:merged,expected_item_count:expected,product_count:productCount,count_mismatch:expected!==null&&productCount!==expected,
     total_from_tender:totalFromTender, total_calculated:totalCalculated, total_discount:totalDiscount, discounts_sum:_discSum(merged), discount_count:merged.reduce((a,it)=>a+((it.discounts||[]).length||(it.discount!==''&&it.discount!==undefined&&it.discount!==null&&!it.is_discount?1:0)),0),
     unread_discount_rows:unreadDisc.length, orphan_discount_rows:orphanDisc.length,
     discount_mismatch: totalDiscount!==null && Math.abs(_discSum(merged)-totalDiscount)>0.005};
@@ -412,6 +415,9 @@ function dedupeMergeParts(parts){
   const last=(parts||[]).filter(r=>r&&r.total!==null&&r.total!==undefined).slice(-1)[0];
   if(last&&m.total===last.total){ calc=!!last.total_calculated; tender=!!last.total_from_tender; }
   m.total_discount=td; m.total_calculated=calc; m.total_from_tender=tender;
+  let inv='';
+  for(const r of (parts||[])){ if(r&&r.invoice_number) inv=r.invoice_number; }
+  m.invoice_number=inv;
   m.discounts_sum=_discSum(m.items||[]);
   m.discount_count=(m.items||[]).reduce((a,it)=>a+(it.is_discount?0:((it.discounts||[]).length||(it.discount!==''&&it.discount!==undefined&&it.discount!==null?1:0))),0);
   m.discount_mismatch= td!==null && Math.abs(m.discounts_sum-td)>0.005;

@@ -46,6 +46,31 @@
     return d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate());
   }
 
+
+  function normDate(s) {
+    const d = String(s || '').replace(/\D/g, '');
+    if (d.length < 8) return '';
+    return d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8);
+  }
+  function earlierDate(a, b) {
+    if (!a) return b || '';
+    if (!b) return a;
+    return a < b ? a : b;
+  }
+  function priceEndingLabel(price) {
+    if (price === null || price === undefined || price === '') return '';
+    const s = Number(price).toFixed(2);
+    if (s.endsWith('.97')) return '清仓特价';
+    if (s.endsWith('.00')) return '门店清货';
+    return '';
+  }
+  function sourceLabel(source) {
+    if (source === 'official') return '官网优惠';
+    if (source === 'in_store') return '店内实拍';
+    if (source === 'community') return '网友分享';
+    return '网友分享';
+  }
+
   function invoiceOf(r) { return String((r && (r.invoice_number || r.invoice_no)) || '').trim(); }
   function storeOf(r) { return String((r && (r.store_code || r.store)) || '').trim(); }
   function dateOf(r) {
@@ -118,16 +143,12 @@
     const expectSub = round2(printed - disc + fees);
     const sub = num(rec.subtotal);
     const noted = rec.subtotal_recorded_in_notes;
-    if (noted !== undefined && noted !== null && Math.abs(printed - Number(noted)) > 0.005) {
-      // 12/11 备注小计是商品侧数字，和商品标价合计比，差额 0.30。不改原数。
-      reasons.push('待核：备注小计 ' + Number(noted).toFixed(2) + ' 与商品标价合计 ' + printed.toFixed(2) + ' 差 $' + Math.abs(printed - Number(noted)).toFixed(2));
-    } else if (sub !== null && Math.abs(expectSub - sub) > 0.005) {
+    if (sub !== null && Math.abs(expectSub - sub) > 0.005) {
       reasons.push('小计对不上：商品合计 ' + printed.toFixed(2) + ' − 折扣 ' + disc.toFixed(2) + ' + 费用 ' + fees.toFixed(2) + ' = ' + expectSub.toFixed(2) + '，记录小计 ' + sub.toFixed(2) + '，差 $' + Math.abs(expectSub - sub).toFixed(2));
     }
     const tax = num(rec.tax);
     const total = num(rec.total);
-    const notesAreProductSide = noted !== undefined && noted !== null;
-    if (!notesAreProductSide && sub !== null && tax !== null && total !== null && Math.abs(round2(sub + tax) - total) > 0.005) {
+    if (sub !== null && tax !== null && total !== null && Math.abs(round2(sub + tax) - total) > 0.005) {
       reasons.push('总计对不上：小计 ' + sub.toFixed(2) + ' + 税 ' + tax.toFixed(2) + ' ≠ 总计 ' + total.toFixed(2));
     }
     return { needs_review: reasons.length > 0 || !!rec.needs_review, reasons: reasons, printed_sum: printed, discount_sum: disc, fees_sum: fees, expected_subtotal: expectSub };
@@ -158,15 +179,28 @@
       matched: !!sale
     };
     if (!sale || paid === null || base.now === null) return { ...base, kind: 'none' };
+    const saleFrom = normDate(sale.sale_from);
+    const saleTo = normDate(sale.sale_to);
+    const today = normDate(asOf);
+    base.sale_from = saleFrom;
+    base.sale_to = saleTo;
+    base.source = sale.source || '';
+    base.ending_label = priceEndingLabel(base.now);
     if (!(base.now < paid - 0.004)) return { ...base, kind: 'none', reason: 'current_not_below_net_paid' };
+    if (saleFrom && today && today < saleFrom) {
+      return { ...base, kind: 'none', reason: 'sale_not_started', reason_text: '优惠未开始，' + saleFrom + ' 起' };
+    }
+    if (saleTo && today && today > saleTo) {
+      return { ...base, kind: 'none', reason: 'sale_ended', reason_text: '优惠已结束，截止 ' + saleTo };
+    }
     const days = daysBetween(dateOf(rec), asOf);
     const diff = round2(paid - base.now);
     if (days === null || days < 0) return { ...base, kind: 'none' };
     if (days <= 30) {
-      return { ...base, kind: 'adjustment', refund: diff, days: days, deadline: addDays(dateOf(rec), 30), sale_from: sale.sale_from || '', sale_to: sale.sale_to || '' };
+      return { ...base, kind: 'adjustment', refund: diff, days: days, deadline: earlierDate(addDays(dateOf(rec), 30), saleTo) };
     }
     if (days <= 90) {
-      return { ...base, kind: 'return_rebuy', refund: diff, difference: diff, days: days, deadline: addDays(dateOf(rec), 90), sale_from: sale.sale_from || '', sale_to: sale.sale_to || '' };
+      return { ...base, kind: 'return_rebuy', refund: diff, difference: diff, days: days, deadline: earlierDate(addDays(dateOf(rec), 90), saleTo) };
     }
     return { ...base, kind: 'none', reason: 'past_90_days', days: days };
   }
@@ -201,9 +235,7 @@
     {
       id: 'test-1211', test_sample: true, store_code: '255', store: 'Port Coquitlam #255',
       purchase_date: '2026-12-11', invoice_number: '203511', item_count: 7,
-      subtotal: 90.93, subtotal_recorded_in_notes: 90.93, tax: 4.15, total: 101.95,
-      needs_review: true,
-      review_note: '待核：备注小计 90.93 与商品标价合计 91.23 差 $0.30，原数不改',
+      subtotal: 97.80, tax: 4.15, total: 101.95,
       items: [
         item('84', 'COKE 32*355', 17.29, 0, [{ name: 'DEPOSIT CL', amount: 3.2 }]),
         item('310052', 'PEPSI 32 PK', 17.29, 0, [{ name: 'DEPOSIT CL', amount: 3.2 }]),
@@ -269,22 +301,77 @@
   ];
 
   // 内置测试现价。Pepsi 优惠货号是 310062，不是小票上的 310052。
-  // Pork Loin 只给 31097 一个更低现价，用来确认 31098 不会被同名误配。
+  // 不给称重猪里脊 31097 虚设现价，默认 30 天可调价只剩 12/04 披萨。
   const SAMPLE_SALES = [
-    { item_code: '2392786', item_name: 'PIZZA SINGLE', current_price: 13.99, sale_from: '2026-12-21', sale_to: '2027-01-17' },
-    { item_code: '310062', item_name: 'PEPSI 32 PK', current_price: 12.99, sale_from: '2026-12-01', sale_to: '2026-12-22' },
-    { item_code: '31097', item_name: 'PORK LOIN', current_price: 15.72 }
+    { item_code: '2392786', item_name: 'PIZZA SINGLE', current_price: 13.99, sale_from: '2026-12-21', sale_to: '2027-01-17', source: 'official' },
+    { item_code: '310062', item_name: 'PEPSI 32 PK', current_price: 13.99, sale_from: '2026-12-01', sale_to: '2026-12-22', source: 'official' }
   ];
 
   const SAMPLE_AS_OF = '2026-12-24';
 
+  function urlTest() {
+    try { return typeof location !== 'undefined' && new URLSearchParams(location.search).get('test') === '1'; } catch (e) { return false; }
+  }
   function testMode() {
+    if (urlTest()) { try { localStorage.setItem(TEST_KEY, '1'); } catch (e) {} return true; }
     try { return localStorage.getItem(TEST_KEY) === '1'; } catch (e) { return false; }
   }
   function setTestMode(on) {
     try { if (on) localStorage.setItem(TEST_KEY, '1'); else localStorage.removeItem(TEST_KEY); } catch (e) {}
+    if (!on && urlTest()) {
+      try {
+        const u = new URL(location.href);
+        u.searchParams.delete('test');
+        history.replaceState(null, '', u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
   }
-  function testReceipts() { return SAMPLE_RECEIPTS.map(r => JSON.parse(JSON.stringify(r))); }
+
+  const EXTRA_KEY = 'mini_cost_test_extra_receipts';
+  const DEL_KEY = 'mini_cost_test_deleted_receipts';
+  const WISH_KEY = 'mini_cost_test_wishlist';
+  function readJSON(key, fallback) {
+    try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v == null ? fallback : v; } catch (e) { return fallback; }
+  }
+  function writeJSON(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {} }
+  function testReceipts() {
+    const deleted = new Set((readJSON(DEL_KEY, []) || []).map(String));
+    const extras = readJSON(EXTRA_KEY, []) || [];
+    return SAMPLE_RECEIPTS.concat(extras).filter(r => !deleted.has(String(r.id))).map(r => JSON.parse(JSON.stringify(r)));
+  }
+  function addTestReceipt(rec) {
+    const extras = readJSON(EXTRA_KEY, []) || [];
+    const copy = JSON.parse(JSON.stringify(rec || {}));
+    copy.id = copy.id || ('test-local-' + Date.now() + '-' + Math.random().toString(16).slice(2));
+    copy.test_local = true;
+    extras.push(copy);
+    writeJSON(EXTRA_KEY, extras);
+    return copy.id;
+  }
+  function deleteTestReceipt(id) {
+    const deleted = readJSON(DEL_KEY, []) || [];
+    if (!deleted.map(String).includes(String(id))) deleted.push(String(id));
+    writeJSON(DEL_KEY, deleted);
+    const extras = (readJSON(EXTRA_KEY, []) || []).filter(r => String(r.id) !== String(id));
+    writeJSON(EXTRA_KEY, extras);
+  }
+  function clearTestReceipts() {
+    const ids = SAMPLE_RECEIPTS.map(r => String(r.id)).concat((readJSON(EXTRA_KEY, []) || []).map(r => String(r.id)));
+    writeJSON(DEL_KEY, ids);
+    writeJSON(EXTRA_KEY, []);
+  }
+  function testWishAll() { return (readJSON(WISH_KEY, []) || []).map(r => ({ ...r })); }
+  function testWishAdd(rec) {
+    const all = testWishAll();
+    if (rec.item_code && all.some(r => String(r.item_code) === String(rec.item_code))) return 'dup';
+    const row = { ...rec, id: 'wish-' + Date.now() + '-' + Math.random().toString(16).slice(2), is_active: true };
+    all.push(row);
+    writeJSON(WISH_KEY, all);
+    return 'ok';
+  }
+  function testWishDelete(id) {
+    writeJSON(WISH_KEY, testWishAll().filter(r => String(r.id) !== String(id)));
+  }
   function testSales() { return SAMPLE_SALES.map(s => ({ ...s })); }
 
   function currentClassification() {
@@ -295,7 +382,10 @@
   window.MiniCost = {
     netPaid, daysBetween, addDays, receiptKey, dedupeReceipts, isDuplicateReceipt,
     reviewReceipt, findSale, classifyItem, classifyReceipts, productRows,
+    priceEndingLabel, sourceLabel, earlierDate,
     SAMPLE_RECEIPTS, SAMPLE_SALES, SAMPLE_AS_OF,
-    testMode, setTestMode, testReceipts, testSales, currentClassification
+    testMode, setTestMode, testReceipts, testSales, currentClassification,
+    addTestReceipt, deleteTestReceipt, clearTestReceipts,
+    testWishAll, testWishAdd, testWishDelete
   };
 })();

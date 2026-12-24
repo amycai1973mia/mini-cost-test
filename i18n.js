@@ -3,7 +3,12 @@
 // 语言选择：设置里「跟随系统（默认）/ 中文 / English」，存在本机 localStorage 'cpa_lang'；
 // 跟随系统时，系统语言是 zh 开头就用中文，其他情况用英文。
 (function(){
-const EN = {"载入 4 张真实测试小票（12/11–12/24）":"Load 4 real test receipts (Dec 11–24)",
+const EN = {"官网优惠":"Official offer",
+"店内实拍":"In-store photo",
+"官网未注明期限":"No end date listed",
+"清仓特价":"Clearance .97",
+"门店清货":"Manager markdown .00",
+"载入 4 张真实测试小票（12/11–12/24）":"Load 4 real test receipts (Dec 11–24)",
 "同时载入测试现价，用来看调价和 31–90 天退货重买。不影响扫码、拍照和真实登录数据。":"Also loads sample current prices so adjustments and 31–90 day return-and-rebuy can be seen. Scan, photo, and signed-in data are not changed.",
 "测试数据：4 张真实小票（12/11–12/24），另附 12/04、10/08 披萨验收样例。只存在本机，不影响真实登录数据。":"Test data: 4 real receipts (Dec 11–24), plus Dec 4 and Oct 8 pizza samples. Stored only on this device.",
 "退出测试数据":"Exit test data",

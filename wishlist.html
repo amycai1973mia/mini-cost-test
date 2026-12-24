@@ -93,9 +93,10 @@ function show(view){ ['home','manual','confirm','history','item'].forEach(v=>$('
 function msg(t){ Shell.toast(t); }
 const CloudP=import('./firebase-app.js').then(()=>window.Cloud);
 // 已入库 = 云端总库（Firebase）。增、查、删都直接对云端。
-async function wAdd(rec){ const C=await CloudP; return C.wishAdd(rec); }
-async function wAll(){ const C=await CloudP; return (await C.wishAll()).map(normalizeRec); }
-async function wDelete(id){ const C=await CloudP; return C.wishDelete(id); }
+function inTestMode(){ return !!(window.MiniCost && MiniCost.testMode()); }
+async function wAdd(rec){ if(inTestMode()) return MiniCost.testWishAdd(rec); const C=await CloudP; return C.wishAdd(rec); }
+async function wAll(){ if(inTestMode()) return MiniCost.testWishAll().map(normalizeRec); const C=await CloudP; return (await C.wishAll()).map(normalizeRec); }
+async function wDelete(id){ if(inTestMode()){ MiniCost.testWishDelete(id); return; } const C=await CloudP; return C.wishDelete(id); }
 // 旧记录的价格曾存放在附带文字里，读出为独立 price 字段；新记录直接存 price。旧附带文字不再显示。
 function normalizeRec(r){ const o={...r}; if(o.price===undefined||o.price===null||o.price===''){ const m=String(o.note||'').match(/参考价\s*\$\s*([0-9]+(?:\.[0-9]{1,2})?)/); if(m) o.price=m[1]; }
   o.note=''; return o; }
@@ -265,7 +266,7 @@ $('fileCamera').addEventListener('change',e=>{ Shell.closeSheet('addSheet'); doO
 $('fileAlbum').addEventListener('change',e=>{ Shell.closeSheet('addSheet'); doOCR(e.target.files); });
 // 从买过的记录添加（读云端已入库小票）
 $('goHistory').addEventListener('click',async()=>{ show('history'); const box=$('historyList'); box.innerHTML='<div class="empty">'+esc(T('读取中…'))+'</div>';
-  try{ const recs=await (await CloudP).receiptsAll();
+  try{ const recs=inTestMode()?MiniCost.testReceipts():await (await CloudP).receiptsAll();
     const seen=new Map(); recs.forEach(r=>(r.items||[]).forEach(it=>{ if(it.is_discount||it.is_fee) return; if(it.item_code||it.item_name) seen.set((it.item_code||'')+'|'+(it.item_name||''),it); }));
     const items=[...seen.values()]; box.innerHTML=items.length?'':'<div class="empty">'+esc(T('还没有已入库的小票。先在「小票」里添加一张，这里就会出现。'))+'</div>';
     items.forEach(it=>{ const d=document.createElement('div'); d.className='row static';

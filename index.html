@@ -575,7 +575,9 @@ function sumsFromDOM(){
   return {items,fees,tax:numVal('tax'),subtotal:numVal('subtotal'),total:numVal('total')};
 }
 
+let _parsedInvoice='';
 function render(r,raw){
+  _parsedInvoice=(r&&r.invoice_number)?String(r.invoice_number):'';
   $('result').style.display='block';
   $('saveMsg').style.display='none'; const sb=$('saveBtn'); sb.disabled=false; sb.textContent=T('确认入库');
   const setNum=(id,v,conf)=>{ const el=$(id); el.value=(v===''||v===null||v===undefined)?'':v; const w=warnCell(el.value,conf); el.classList.toggle('warn',w.bad); el.title=w.bad?T('请重点核对'):''; };
@@ -708,16 +710,16 @@ collectReceipt=function(){
   });
   const sm=sumsFromDOM();
   const cnt=numVal('countInput');
-  return {store_code:$('store').value.trim(),purchase_date:$('date').value.trim(),subtotal:numVal('subtotal'),tax:numVal('tax'),total:numVal('total'),item_count:cnt!==null?Math.round(cnt):items.length,items:items,fees:fees,fees_sum:sm.fees,items_sum:sm.items,saved_at:new Date().toISOString()};
+  return {store_code:$('store').value.trim(),purchase_date:$('date').value.trim(),invoice_number:_parsedInvoice||'',subtotal:numVal('subtotal'),tax:numVal('tax'),total:numVal('total'),item_count:cnt!==null?Math.round(cnt):items.length,items:items,fees:fees,fees_sum:sm.fees,items_sum:sm.items,saved_at:new Date().toISOString()};
 };
 // --- 已入库 = 云端总库 ---
 function openDB(){ return new Promise((res,rej)=>{ const rq=indexedDB.open('costco-receipts',1); rq.onupgradeneeded=()=>{ const db=rq.result; if(!db.objectStoreNames.contains('receipts')) db.createObjectStore('receipts',{keyPath:'id',autoIncrement:true}); }; rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error); }); }
 const CloudP=import('./firebase-app.js').then(()=>window.Cloud);
 // 已入库 = 云端总库（Firebase）。确认后直接写云端；查询、删除也对云端。
-async function idbAdd(rec){ const C=await CloudP; return C.receiptAdd(rec); }
+async function idbAdd(rec){ if(window.MiniCost&&MiniCost.testMode()) return MiniCost.addTestReceipt(rec); const C=await CloudP; return C.receiptAdd(rec); }
 async function idbAll(){ if(window.MiniCost&&MiniCost.testMode()) return MiniCost.testReceipts(); const C=await CloudP; return C.receiptsAll(); }
-async function idbDelete(id){ if(window.MiniCost&&MiniCost.testMode()){ Shell.toast(T('测试小票只在本机，退出测试即可恢复')); return; } const C=await CloudP; return C.receiptDelete(id); }
-async function idbClear(){ if(window.MiniCost&&MiniCost.testMode()){ Shell.toast(T('测试模式不会清空真实小票')); return; } const C=await CloudP; for(const r of await C.receiptsAll()) await C.receiptDelete(r.id); }
+async function idbDelete(id){ if(window.MiniCost&&MiniCost.testMode()){ MiniCost.deleteTestReceipt(id); return; } const C=await CloudP; return C.receiptDelete(id); }
+async function idbClear(){ if(window.MiniCost&&MiniCost.testMode()){ MiniCost.clearTestReceipts(); return; } const C=await CloudP; for(const r of await C.receiptsAll()) await C.receiptDelete(r.id); }
 
 // —— 方案 A：A2 小票列表（按月分组、筛选、搜索）——
 let recFilter='all', _recCache=[];
@@ -875,7 +877,7 @@ function go(v){
   curView=v;
   document.body.classList.toggle('notabs', v==='confirm');
   Shell.setActiveTab(TABOF[v]);
-  if(v==='adjust'||v==='receipts'){ try{ history.replaceState(null,'',location.pathname+(v==='receipts'?'?view=receipts':'')); }catch(e){} }
+  if(v==='adjust'||v==='receipts'){ try{ history.replaceState(null,'',location.pathname+(v==='receipts'?'?view=receipts':'')+((window.MiniCost&&MiniCost.testMode())?(v==='receipts'?'&test=1':'?test=1'):'')); }catch(e){} }
   if(v==='receipts') renderRecords();
   if(v==='adjust') renderAdjust();
   if(v==='settings') renderSettings();
@@ -916,7 +918,7 @@ function adjRow(a){
   const row=document.createElement('div'); row.className='row';
   const d=Shell.parseDate(a.purchase_date);
   const desc=a.kind==='wishlist'? T('待购 · 记录价 ${p} · 现价 ${n}',{p:Number(a.paid).toFixed(2),n:Number(a.now).toFixed(2)}) : T('{d} 购于 #{s} · 实付 ${p}',{d:Shell.fmtShort(d),s:a.store_code||'—',p:Number(a.paid).toFixed(2)});
-  const chips=a.kind==='wishlist'?'<span class="chip green">'+esc(T('打折中'))+'</span>':'<span class="chip yellow">'+esc(T('可能可调价'))+'</span><span class="chip grey">'+esc(T('到店核对'))+'</span>';
+  const chips=(a.kind==='wishlist'?'<span class="chip green">'+esc(T('打折中'))+'</span>':'<span class="chip yellow">'+esc(T('可能可调价'))+'</span><span class="chip grey">'+esc(T('到店核对'))+'</span>')+(a.ending_label?'<span class="chip grey">'+esc(T(a.ending_label))+'</span>':'');
   row.innerHTML='<div class="m"><div class="t">'+esc(a.item_name||'')+'</div><div class="d">'+esc(desc)+'</div><div class="chips">'+chips+'</div></div><div class="chev">›</div>';
   row.addEventListener('click',()=>openAdjDetail(a.id));
   return row;
@@ -948,10 +950,11 @@ function renderAdjDetail(){
   if(!a){ box.innerHTML='<div class="cardx"><div class="empty">'+esc(T('暂时没有要处理的'))+'</div></div>'; return; }
   const d=Shell.parseDate(a.purchase_date), dl=Shell.deadline(a.purchase_date);
   const kv=(k,v)=>'<div class="kv"><span>'+esc(T(k))+'</span><b>'+esc(v)+'</b></div>';
-  const src=a.source==='official'?T('Costco官方'):T('网友分享');
+  const src=T(window.MiniCost?MiniCost.sourceLabel(a.source):'网友分享');
   let h='<div class="cardx pad"><div class="row static" style="padding:0;min-height:0"><div class="m"><div class="t">'+esc(a.item_name||'')+'</div><div class="d">'+esc(a.item_code||'')+'</div></div></div>';
+  if(a.ending_label) h+='<div class="chips"><span class="chip grey">'+esc(T(a.ending_label))+'</span></div>';
   h+='<div class="pricebox"><div><div class="k">'+esc(T('实付'))+'</div><div class="v">$'+Number(a.paid).toFixed(2)+'</div></div><div><div class="k">'+esc(T('现价'))+'</div><div class="v">$'+Number(a.now).toFixed(2)+'</div></div><div class="save"><div class="k">'+esc(T('可退'))+'</div><div class="v">$'+Number(a.refund).toFixed(2)+'</div></div></div>';
-  h+='<div style="margin-top:12px">'+kv('购买日期',Shell.fmtFull(d)+' · #'+(a.store_code||'—'))+kv('调价截止',Shell.fmtFull(dl))+(a.sale_from||a.sale_to?kv('优惠期',(a.sale_from?Shell.fmtShort(Shell.parseDate(a.sale_from)):'')+'–'+(a.sale_to?Shell.fmtShort(Shell.parseDate(a.sale_to)):'')):'')+kv('来源',src+(a.source_note?' · '+a.source_note:''))+'</div>';
+  h+='<div style="margin-top:12px">'+kv('购买日期',Shell.fmtFull(d)+' · #'+(a.store_code||'—'))+kv('调价截止',a.deadline||Shell.fmtFull(dl))+(a.sale_from||a.sale_to?kv('优惠期',(a.sale_from||'')+'–'+(a.sale_to||T('官网未注明期限'))):kv('优惠期',T('官网未注明期限')))+kv('来源',src+(a.source_note?' · '+a.source_note:''))+'</div>';
   if(a.sale_item_code&&String(a.sale_item_code)!==String(a.item_code)) h+='<div class="warn-line" style="margin-top:12px">⚠ '+esc(T('优惠货号 {c}，需到店确认是同一商品',{c:a.sale_item_code}))+'</div>';
   h+='</div><div style="margin-top:16px"><button type="button" class="btnx pri" id="markAdj">'+esc(T('标记已调价'))+'</button>'+(a.receipt_id!==undefined&&a.receipt_id!==null?'<button type="button" class="btnx sec" id="adjToReceipt">'+esc(T('小票详情'))+' ›</button>':'')+'</div>';
   box.innerHTML=h;

@@ -27,6 +27,7 @@ function tabbar(active){
   let bar=document.getElementById('tabbar');
   if(!bar){ bar=document.createElement('nav'); bar.id='tabbar'; bar.className='tabbar'; bar.setAttribute('aria-label','tabs'); document.body.appendChild(bar); }
   bar.innerHTML='<div class="tabs">'+TABS.map(t=>'<a class="tab'+(t.k===active?' on':'')+'" data-tab="'+t.k+'" href="'+t.href+'"><span class="i">'+t.i+'</span><span>'+esc(T(t.zh))+'</span></a>').join('')+'</div>';
+  if(window.MiniCost&&MiniCost.testMode()){ bar.querySelectorAll('a.tab').forEach(a=>{ const u=new URL(a.getAttribute('href'), location.href); u.searchParams.set('test','1'); a.setAttribute('href', u.pathname.split('/').pop()+u.search); }); }
   bar.querySelectorAll('a.tab').forEach(a=>a.addEventListener('click',e=>{
     const k=a.dataset.tab;
     if(typeof Shell.onTab==='function'){ const handled=Shell.onTab(k,e); if(handled){ e.preventDefault(); return; } }
