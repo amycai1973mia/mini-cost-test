@@ -170,7 +170,7 @@
     ctx.fillText('COSTCO WHOLESALE #' + (rec.store_code || '156'), 320, 74);
     ctx.font = '18px monospace';
     ctx.fillStyle = '#4b5563';
-    ctx.fillText('LOCAL SAMPLE RECEIPT PHOTO · ' + (rec.purchase_date || '2026-12-24'), 320, 108);
+    ctx.fillText('测试样例小票 · TEST SAMPLE · ' + (rec.purchase_date || ''), 320, 108);
     ctx.textAlign = 'left';
     ctx.fillStyle = '#111827';
     ctx.font = '19px monospace';
@@ -203,11 +203,12 @@
   async function ensureTestSamplePhoto(receipts) {
     if (!window.MiniCost || !MiniCost.testMode() || !Array.isArray(receipts) || !receipts.length) return;
     try {
-      const first = receipts[0];
-      const existing = await getPhoto(first.id);
-      if (!existing) {
-        const sample = makeSampleReceiptDataUrl(first);
-        await savePhoto(first.id, sample, Date.now());
+      for (const rec of receipts) {
+        if (!rec || rec.id === undefined || rec.id === null) continue;
+        const existing = await getPhoto(rec.id);
+        if (existing && existing.dataUrl) continue;
+        const sample = makeSampleReceiptDataUrl(rec);
+        await savePhoto(rec.id, sample, Date.now());
       }
     } catch (e) {}
   }

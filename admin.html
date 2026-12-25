@@ -555,15 +555,34 @@ function renderDiscounts() {
   if (dn) dn.onclick = () => { discPage++; renderDiscounts(); };
 }
 
+const ADMIN_SYNONYMS = [
+  ['尿布','纸尿裤','diaper','diapers'],
+  ['披萨','pizza'],
+  ['咖啡','coffee'],
+  ['牛奶','milk','homo'],
+  ['面巾纸','纸巾','卷纸','facial','tissue','scotties'],
+  ['腰果','坚果','cashew','cashe'],
+  ['鸡蛋','egg','eggs'],
+  ['巧克力','热巧克力','chocolate','cocoa']
+];
+function adminSearchTerms(q) {
+  const ql = String(q || '').trim().toLowerCase();
+  const terms = new Set([ql]);
+  for (const group of ADMIN_SYNONYMS) {
+    if (group.some(t => { const tl = t.toLowerCase(); return ql === tl || ql.includes(tl) || tl.includes(ql); })) {
+      group.forEach(t => terms.add(t.toLowerCase()));
+    }
+  }
+  return [...terms];
+}
 function filteredCatalog() {
   const q = ($('catSearch').value || '').trim().toLowerCase();
   if (!q) return catalogItems;
-  return catalogItems.filter(c =>
-    String(c.item_code).toLowerCase().includes(q) ||
-    String(c.barcode || '').toLowerCase().includes(q) ||
-    String(c.name_en || '').toLowerCase().includes(q) ||
-    String(c.name_zh || '').toLowerCase().includes(q)
-  );
+  const terms = adminSearchTerms(q);
+  return catalogItems.filter(c => {
+    const hay = [c.item_code, c.barcode, c.name_en, c.name_zh].map(x => String(x || '').toLowerCase()).join(' ');
+    return terms.some(t => t && hay.includes(t));
+  });
 }
 
 function renderCatalog() {

@@ -1272,11 +1272,25 @@ document.querySelectorAll('#recFilter button').forEach(b=>b.addEventListener('cl
 const _ts=$('toggleSearch'); if(_ts) _ts.addEventListener('click',()=>{ const i=$('recordSearch'); const show=i.style.display==='none'; i.style.display=show?'block':'none'; if(show) i.focus(); else { i.value=''; renderRecords(); } });
 
 // —— A1 调价（默认首页）——
+
+function deadlineText(dateStr, days){
+  const d=Shell.parseDate(dateStr);
+  if(!d) return '';
+  const end=new Date(d.getTime()+days*86400000);
+  const p=n=>String(n).padStart(2,'0');
+  const iso=end.getFullYear()+'-'+p(end.getMonth()+1)+'-'+p(end.getDate());
+  const today=new Date(); const t0=new Date(today.getFullYear(),today.getMonth(),today.getDate());
+  const left=Math.round((end-t0)/86400000);
+  const en=window.I18N&&I18N.lang()==='en';
+  if(en) return 'By '+iso+' · '+(left<0?'ended':left+'d left');
+  return '截止 '+iso+' · '+(left<0?'已截止':'剩 '+left+' 天');
+}
 function adjRow(a){
   const row=document.createElement('div'); row.className='row';
   const d=Shell.parseDate(a.purchase_date);
   const desc=a.kind==='wishlist'? T('待购 · 记录价 ${p} · 现价 ${n}',{p:Number(a.paid).toFixed(2),n:Number(a.now).toFixed(2)}) : T('{d} 购于 #{s} · 实付 ${p}',{d:Shell.fmtShort(d),s:a.store_code||'—',p:Number(a.paid).toFixed(2)});
-  const chips=(a.kind==='wishlist'?'<span class="chip green">'+esc(T('打折中'))+'</span>':'<span class="chip yellow">'+esc(T('可能可调价'))+'</span><span class="chip grey">'+esc(T('到店核对'))+'</span>')+(a.ending_label?'<span class="chip grey">'+esc(T(a.ending_label))+'</span>':'');
+  const due=(a.kind==='wishlist'||!a.purchase_date)?'':deadlineText(a.purchase_date,30);
+  const chips=(a.kind==='wishlist'?'<span class="chip green">'+esc(T('打折中'))+'</span>':'<span class="chip yellow">'+esc(T('可能可调价'))+'</span><span class="chip grey">'+esc(T('到店核对'))+'</span>')+(due?'<span class="chip blue deadline-chip">'+esc(due)+'</span>':'')+(a.ending_label?'<span class="chip grey">'+esc(T(a.ending_label))+'</span>':'');
   const photoBtn=(a.receipt_id!==undefined&&a.receipt_id!==null)?'<div><button type="button" class="v2-photo-btn" data-view-photo="'+esc(a.receipt_id)+'">📷 '+esc(window.MiniCostV2?MiniCostV2.tr('查看原票照片','View Original Photo'):'查看原票照片')+'</button></div>':'';
   row.innerHTML='<div class="m"><div class="t">'+esc(a.item_name||'')+'</div><div class="d">'+esc(desc)+'</div><div class="chips">'+chips+'</div>'+photoBtn+'</div><div class="chev">›</div>';
   const pbtn=row.querySelector('[data-view-photo]');
@@ -1421,7 +1435,11 @@ renderAdjust=async function(){
   rows.forEach(a=>{
     const row=document.createElement('div'); row.className='row'; row.dataset.kind='return_rebuy';
     const d=Shell.parseDate(a.purchase_date);
-    row.innerHTML='<div class="m"><div class="t">'+esc(a.item_name||'')+' · '+esc(a.item_code||'')+'</div><div class="d">'+esc(T('{d} 购于 #{s} · 实付 ${p} · 现价 ${n}',{d:Shell.fmtShort(d),s:a.store_code||'—',p:Number(a.paid).toFixed(2),n:Number(a.now).toFixed(2)}))+'</div><div class="chips"><span class="chip grey">'+esc(T('31–90 天退货重买'))+'</span><span class="chip grey">'+esc(T('差价 ${d}',{d:Number(a.refund).toFixed(2)}))+'</span></div></div>';
+    const due=deadlineText(a.purchase_date,90);
+    const photoBtn=(a.receipt_id!==undefined&&a.receipt_id!==null)?'<div><button type="button" class="v2-photo-btn" data-view-photo="'+esc(a.receipt_id)+'">📷 '+esc(window.MiniCostV2?MiniCostV2.tr('查看原票照片','View Original Photo'):'查看原票照片')+'</button></div>':'';
+    row.innerHTML='<div class="m"><div class="t">'+esc(a.item_name||'')+' · '+esc(a.item_code||'')+'</div><div class="d">'+esc(T('{d} 购于 #{s} · 实付 ${p} · 现价 ${n}',{d:Shell.fmtShort(d),s:a.store_code||'—',p:Number(a.paid).toFixed(2),n:Number(a.now).toFixed(2)}))+'</div><div class="chips"><span class="chip grey">'+esc(T('31–90 天退货重买'))+'</span><span class="chip grey">'+esc(T('差价 ${d}',{d:Number(a.refund).toFixed(2)}))+'</span>'+(due?'<span class="chip blue deadline-chip">'+esc(due)+'</span>':'')+'</div>'+photoBtn+'</div>';
+    const pbtn=row.querySelector('[data-view-photo]');
+    if(pbtn) pbtn.addEventListener('click',ev=>{ ev.stopPropagation(); if(window.MiniCostV2) MiniCostV2.photos.openViewer(a.receipt_id, (a.item_name||'')+' · '+(a.purchase_date||'')); });
     list.appendChild(row);
   });
 };
