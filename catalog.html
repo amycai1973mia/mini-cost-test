@@ -16,13 +16,22 @@
 .catrow .name{font-size:16px;margin-top:2px;word-break:break-word}
 .catrow .src{display:inline-block;margin-top:4px;font-size:13px;color:#005daa;background:#eef4fb;border-radius:8px;padding:2px 8px}
 .catrow .acts{display:flex;gap:8px;margin-top:8px}
-.catrow .acts button{flex:1;margin:0;font-size:15px;padding:8px}
+.catrow .acts button{flex:1;margin:0;font-size:15px;padding:8px;height:44px;min-height:44px;box-sizing:border-box}
 #catMore{width:100%;margin:12px 0 80px}
+#catMore[hidden]{display:none!important}
+
+.catsearch{align-items:stretch}
+.catsearch input.cat-query{height:44px;min-height:44px;font-size:16px;padding:8px 12px 8px 36px;border:1.5px solid #c9cfd6;border-radius:12px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%235b6570' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E") no-repeat 10px center;box-sizing:border-box;margin:0}
+.catsearch button{height:44px;min-height:44px;border-radius:12px;padding:0 14px;font-size:16px}
+.catrow .prices{margin-top:6px;font-size:15px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.catrow .reg{color:#333}
+.catrow .sale{color:#b00020;font-weight:800}
+.catrow .noprice{color:#8a93a0;font-size:14px}
 </style>
 </head><body class="shell"><main style="padding:12px 16px 96px">
 <div class="appbar"><button type="button" class="back" id="catBack" aria-label="‹">‹</button><h1 data-i18n>商品总库</h1></div>
 <div class="catsearch">
-  <input class="field" id="catQuery" type="search" autocomplete="off" data-i18n-ph placeholder="搜货号、名称或条形码">
+  <input class="field cat-query" id="catQuery" type="search" autocomplete="off" data-i18n-ph placeholder="搜索货号 / 品名，如 31098 或 KIMCHI">
   <button type="button" class="btnx sec" id="catClear" data-i18n>清空</button>
 </div>
 <div id="catCount"></div>
@@ -35,6 +44,19 @@ const PAGE=50;
 let shown=PAGE;
 let rows=[];
 function esc(s){ return Shell.esc(String(s??'')); }
+
+function money(v){ const n=Number(v); return Number.isFinite(n)&&n>0 ? n.toFixed(2) : ''; }
+function priceHtml(r){
+  const reg=money(r.regularPrice);
+  const sale=money(r.salePrice);
+  const disc=money(r.discountAmount);
+  if(!reg && !sale) return '<div class="prices"><span class="noprice">'+esc(T('暂无参考价'))+'</span></div>';
+  let h='<div class="prices">';
+  if(reg) h+='<span class="reg">'+esc(T('正常价 {p}',{p:'$'+reg}))+'</span>';
+  if(sale && (!reg || Number(sale)<Number(reg))) h+='<span class="sale">'+esc(T('折后 {p}',{p:'$'+sale}))+(disc? ' · '+esc(T('立减 {p}',{p:'$'+disc})) : '')+'</span>';
+  h+='</div>';
+  return h;
+}
 function originLabel(o){ return o==='receipt' ? T('我的小票') : T('总库'); }
 function render(){
   const total=MiniCost.masterCatalog.list().length;
@@ -42,8 +64,11 @@ function render(){
   rows=MiniCost.masterCatalog.search(q);
   document.getElementById('catCount').textContent=q ? T('找到 {n} 项 · 共 {t} 项',{n:rows.length,t:total}) : T('共 {t} 项',{t:total});
   const slice=rows.slice(0, shown);
-  document.getElementById('catList').innerHTML=slice.map((r,i)=>'<div class="catrow" data-i="'+i+'"><div class="code">'+esc(r.item_code||r.barcode||'')+'</div><div class="name">'+esc(r.name||'')+'</div><span class="src">'+esc(originLabel(r.origin))+'</span><div class="acts"><button type="button" class="btnx sec cat-copy" data-i18n>复制货号</button><button type="button" class="btnx pri cat-wish" data-i18n>加入待购</button></div></div>').join('') || '<div class="empty">'+esc(T('没有找到'))+'</div>';
-  document.getElementById('catMore').hidden=shown>=rows.length;
+  document.getElementById('catList').innerHTML=slice.map((r,i)=>'<div class="catrow" data-i="'+i+'"><div class="code">'+esc(r.item_code||r.barcode||'')+'</div><div class="name">'+esc(r.name||'')+'</div><span class="src">'+esc(originLabel(r.origin))+'</span>'+priceHtml(r)+'<div class="acts"><button type="button" class="btnx sec cat-copy" data-i18n>复制货号</button><button type="button" class="btnx pri cat-wish" data-i18n>加入待购</button></div></div>').join('') || '<div class="empty">'+esc(T('没有找到'))+'</div>';
+  const more=document.getElementById('catMore');
+  const left=Math.max(0, rows.length-shown);
+  more.hidden = left<=0;
+  more.textContent = left>0 ? T('加载更多（剩余 {n} 项）',{n:left}) : T('加载更多');
   if(window.I18N&&I18N.apply) I18N.apply(document.getElementById('catList'));
   document.getElementById('catList').querySelectorAll('.catrow').forEach(el=>{
     const rec=slice[+el.dataset.i];
@@ -55,7 +80,7 @@ function render(){
       Shell.toast(T('已复制'));
     });
     el.querySelector('.cat-wish').addEventListener('click',async()=>{
-      const recIn={item_code:rec.item_code||'', item_name:rec.name||'', price:'', source:'catalog', created_at:new Date().toISOString()};
+      const recIn={item_code:rec.item_code||'', item_name:rec.name||'', price:(money(rec.regularPrice)||money(rec.salePrice)||''), regularPrice:rec.regularPrice??'', salePrice:rec.salePrice??'', discountAmount:rec.discountAmount??'', source:'catalog', created_at:new Date().toISOString()};
       let res;
       if(MiniCost.testMode()) res=MiniCost.testWishAdd(recIn);
       else { const C=await import('./firebase-app.js').then(()=>window.Cloud); res=await C.wishAdd(recIn); }

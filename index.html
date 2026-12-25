@@ -250,10 +250,11 @@ table.items tr.discrow, table.items tr.feerow{margin-top:2px;padding:4px 0 4px;b
   <button type="button" id="addFeeBtn" class="addbtn" data-i18n>＋ 加一行费用（环保费 / 押金）</button>
   <h2 class="h2x" data-i18n>件数 · 小计 · 税 · 总计</h2>
   <table>
-    <tr><th data-i18n>件数</th><td><input class="field" id="countInput" inputmode="numeric" type="text" autocomplete="off" data-i18n-ph placeholder="例如 5"></td></tr>
-    <tr><th data-i18n>小计 $</th><td><input class="field" id="subtotal" inputmode="decimal" type="text" autocomplete="off" data-i18n-ph placeholder="例如 90.91"></td></tr>
+    <tr><th data-i18n>件数</th><td><input class="field" id="countInput" inputmode="numeric" type="text" autocomplete="off" readonly></td></tr>
+    <tr><th data-i18n>明细小计 $</th><td><input class="field" id="subtotal" inputmode="decimal" type="text" autocomplete="off" readonly></td></tr>
     <tr><th data-i18n>税 $</th><td><input class="field" id="tax" inputmode="decimal" type="text" autocomplete="off" data-i18n-ph placeholder="例如 2.88"></td></tr>
-    <tr><th data-i18n>总计 $</th><td><input class="field" id="total" inputmode="decimal" type="text" autocomplete="off" data-i18n-ph placeholder="例如 93.79"></td></tr>
+    <tr><th data-i18n>算出总计 $</th><td><input class="field" id="calcTotal" inputmode="decimal" type="text" autocomplete="off" readonly></td></tr>
+    <tr><th data-i18n>小票票面总计 $</th><td><input class="field" id="total" inputmode="decimal" type="text" autocomplete="off" data-i18n-ph placeholder="对照小票 TOTAL 填写"></td></tr>
   </table>
   <div id="subtotalBar" class="subtotalbar" aria-live="polite">
     <div class="sb-main" id="sbMain"></div>
@@ -728,7 +729,9 @@ function render(r,raw){
   setNum('store',r.store_code,r.store_confidence);
   setNum('date',r.purchase_date?String(r.purchase_date).replace(/-/g,'/'):'',r.date_confidence);
   validateDateField(true);
-  setNum('total',r.total!==null?r.total.toFixed(2):'',r.total_confidence);
+  const printedMissing = !!r.total_calculated || r.total===null || r.total===undefined;
+  setNum('total', printedMissing ? '' : Number(r.total).toFixed(2), r.total_confidence);
+  if(printedMissing){ $('total').classList.add('warn'); $('total').title=T('票面总计没认出来，请对照小票 TOTAL 填写'); }
   setNum('subtotal',(r.subtotal!==null&&r.subtotal!==undefined)?Number(r.subtotal).toFixed(2):'',0.99);
   if(r.subtotal===null||r.subtotal===undefined) $('subtotal').classList.add('warn');
   setNum('countInput',r.product_count, r.count_mismatch?0.3:0.99);
@@ -739,7 +742,7 @@ function render(r,raw){
   if($('donePanel')) $('donePanel').style.display='none';
   _amountWarnArmed=false;
   setNum('tax',(r.tax!==null&&r.tax!==undefined)?Number(r.tax).toFixed(2):'', (r.tax!==null&&r.tax!==undefined)?(r.tax_confidence??0.99):0.3);
-  { const sub=numVal('subtotal'), tax=numVal('tax'), tot=numVal('total'); if(sub!==null&&tax!==null&&sub>0&&tax>=0){ const expect=Math.round((sub+tax)*100)/100; if(tot===null||Math.abs(tot-tax)<=0.01||tot+0.005<sub||Math.abs(tot-expect)>0.01) $('total').value=expect.toFixed(2); } _totalFollowsSum=true; }
+  { const tax=numVal('tax'), tot=numVal('total'); if(tot!==null && tax!==null && Math.abs(tot-tax)<=0.01){ $('total').value=''; $('total').classList.add('warn'); $('total').title=T('票面总计没认出来，请对照小票 TOTAL 填写'); } }
 
   if(!r.items.length) tb.innerHTML='<tr><td colspan="4" class="warn">'+T('一件商品都没认出来 ⚠ 请拍正、拍清楚再试，或点下面「＋ 加一行商品」手填')+'</td></tr>';
   for(const it of r.items) createItemRow(it);
@@ -751,7 +754,7 @@ function render(r,raw){
     else if(r.product_count<r.expected_item_count){ $('count').textContent=T('件数核对：现在有 {n} 件，小票底部写 {e} 件，还差 {d} 件，可能是中间有一段没拍到，请补拍中间那段',{n:r.product_count,e:r.expected_item_count,d:r.expected_item_count-r.product_count}); $('count').className='big warn'; }
     else { $('count').textContent=T('件数核对：现在有 {n} 件，小票底部写 {e} 件，多了 {d} 件 ⚠ 请重点核对是不是认多了',{n:r.product_count,e:r.expected_item_count,d:r.product_count-r.expected_item_count}); $('count').className='big warn'; }
   } else $('count').textContent=T('件数核对：现在有 {n} 件商品（小票底部件数没认出来，没法自动核对）',{n:r.product_count});
-  refreshAmountAfterRowEdit();
+  refreshCountAfterRowEdit();
   // 自动去重汇总：只给一句人话 + 折叠详情，不逐行让用户删
   const db=$('dedupBox');
   if(db){
@@ -780,47 +783,32 @@ function refreshDiscountCheck(){
   } else { el.textContent=n? T('折扣核对：共 {n} 条折扣（红字），合计 ${s}（小票底部 TOTAL DISCOUNT(S) 没认出来，请自己对一下）',{n,s:sum.toFixed(2)}) : ''; el.className='big'; }
 }
 
-let _totalFollowsSum=true;
-function syncTotalFromSubtotalTax(editedId){
-  const sub=numVal('subtotal'), tax=numVal('tax'), tot=numVal('total');
-  if(editedId==='total'){
-    const expect=(sub!==null&&tax!==null)?Math.round((sub+tax)*100)/100:null;
-    _totalFollowsSum = tot===null || (expect!==null && Math.abs(tot-expect)<=0.01);
-    return;
-  }
-  if(sub===null || tax===null) return;
-  const expect=Math.round((sub+tax)*100)/100;
-  const totalLooksLikeTax = tot!==null && Math.abs(tot-tax)<=0.01 && Math.abs(tot-expect)>0.01;
-  if(_totalFollowsSum || tot===null || totalLooksLikeTax){
-    $('total').value=expect.toFixed(2);
-    _totalFollowsSum=true;
-  }
+function syncDetailMath(){
+  const sm=sumsFromDOM();
+  const detail=Math.round(((sm.items||0)+(sm.fees||0))*100)/100;
+  const subEl=$('subtotal'); if(subEl){ subEl.value=detail.toFixed(2); subEl.readOnly=true; subEl.classList.remove('warn'); }
+  const n=document.querySelectorAll('#items tr.itemrow').length;
+  const ci=$('countInput'); if(ci){ ci.value=String(n); ci.readOnly=true; }
+  const tax=sm.tax;
+  const calc=Math.round((detail+(tax||0))*100)/100;
+  const ct=$('calcTotal'); if(ct){ ct.value=calc.toFixed(2); ct.readOnly=true; }
+  return {detail, calc, tax, printed:numVal('total'), n};
 }
 function updateSubtotalBar(sm,ac){
   const bar=$('subtotalBar'); if(!bar) return;
-  const taxTxt=(sm.tax===null||sm.tax===undefined)?T('税还没认出/没填'):T('税 ${t}',{t:Number(sm.tax).toFixed(2)});
-  const calcTotal=Math.round(((sm.items||0)+(sm.fees||0)+(sm.tax||0))*100)/100;
-  $('sbMain').textContent=T('录入：商品（已算折扣）${i} ＋ 费用 ${f} ＋ {tax} ＝ 录入总计 ${t}',{i:Number(sm.items).toFixed(2),f:Number(sm.fees).toFixed(2),tax:taxTxt,t:calcTotal.toFixed(2)});
-  let cmp='', warn=false;
-  if(ac && ac.target!==null && ac.target!==undefined){
-    const subTxt=(sm.subtotal!==null&&sm.subtotal!==undefined)?T('小计 ${s}，',{s:Number(sm.subtotal).toFixed(2)}):'';
-    const ok=ac.abs_diff===0, small=ac.abs_diff<=1.00;
-    warn=(ac.level==='warn_large'||ac.level==='mid');
-    const verdict=(ok?T('完全对上了 ✓'):(small?T('差得不多，扫一眼费用/税就行'):T('差得有点多，请看一下是不是漏了一件或价格改错了')));
-    if(ac.calc_total!==null && ac.calc_total!==undefined) cmp=T('小票上：{sub}总计 ${t} —— 录入总计跟它差 ${d}。',{sub:subTxt,t:Number(ac.target).toFixed(2),d:Number(ac.abs_diff).toFixed(2)})+verdict;
-    else cmp=T('小票上：小计 ${t}（总计没认出来，先按小计比，还没加税）—— 商品＋费用跟它差 ${d}。',{t:Number(ac.target).toFixed(2),d:Number(ac.abs_diff).toFixed(2)})+verdict;
-  } else {
-    cmp=T('小票上的小计/总计没认出来，没法自动对比；请看上面「总计 $」那一栏跟小票对一下。');
-  }
-  const receiptTotal=(sm.total===null||sm.total===undefined)?null:Number(sm.total);
-  const passed=receiptTotal!==null && receiptTotal>0 && calcTotal>0 && Math.abs(calcTotal-receiptTotal)<=0.01;
+  const math=syncDetailMath();
+  const detail=math.detail, calcTotal=math.calc, printed=math.printed;
+  $('sbMain').textContent=T('明细小计 ${s} ＋ 税 ${x} ＝ 算出总计 ${c}',{s:detail.toFixed(2),x:(math.tax===null||math.tax===undefined)?'0.00':Number(math.tax).toFixed(2),c:calcTotal.toFixed(2)});
+  const passed=printed!==null && printed>0 && Math.abs(calcTotal-printed)<=0.02;
+  let cmp='';
   if(passed){
-    cmp=T('✓ 与小票总额相符，核对通过');
-    warn=false;
-  }
-  if(!passed){
-    const why=(receiptTotal===null)?T('总计还没填，金额未对齐'):(receiptTotal<=0?T('总计无效，金额未对齐'):T('金额未对齐，差额 ${d}',{d:Math.abs(calcTotal-(receiptTotal||0)).toFixed(2)}));
-    cmp=why+'。'+cmp;
+    cmp=T('✓ 与小票票面总计相符，核对通过');
+  } else {
+    const printedTxt=(printed===null)?T('未填'):('$'+Number(printed).toFixed(2));
+    const diff=(printed===null)?null:Math.abs(calcTotal-printed);
+    cmp=T('金额未对齐：明细小计 + 税 = ${c}，小票票面总计 {p}',{c:calcTotal.toFixed(2),p:printedTxt});
+    if(diff!==null) cmp+='，'+T('差额 ${d}',{d:diff.toFixed(2)});
+    else cmp+='。'+T('票面总计没认出来，请对照小票 TOTAL 填写');
   }
   $('sbCompare').textContent=cmp;
   bar.classList.toggle('sb-ok', !!passed);
@@ -967,7 +955,7 @@ function renderDetail(){
   box.querySelectorAll('.item.hl').forEach(el=>el.addEventListener('click',()=>{ const it=items[+el.dataset.idx]; const a=adj.find(x=>String(x.item_code||'')===String(it.item_code||'')); if(a) openAdjDetail(a.id); }));
   $('detailDelete').addEventListener('click',async()=>{ if(confirm(T('确定删除这张小票吗？删了就找不回来。'))){ await idbDelete(rec.id); Shell.toast(T('已删除')); go('receipts'); } });
 }
-document.addEventListener('input',e=>{ if(e.target.closest&&e.target.closest('#result')){ _amountWarnArmed=false; const sb=$('saveBtn'); if(sb&&!sb.disabled) sb.textContent=T('确认入库'); if(sb&&sb.disabled){ sb.disabled=false; sb.textContent=T('确认入库'); $('saveMsg').style.display='none'; const dp=$('donePanel'); if(dp) dp.style.display='none'; } if(['subtotal','tax','total'].includes(e.target.id)){ syncTotalFromSubtotalTax(e.target.id); } refreshAmountAfterRowEdit(); } });
+document.addEventListener('input',e=>{ if(e.target.closest&&e.target.closest('#result')){ _amountWarnArmed=false; const sb=$('saveBtn'); if(sb&&!sb.disabled) sb.textContent=T('确认入库'); if(sb&&sb.disabled){ sb.disabled=false; sb.textContent=T('确认入库'); $('saveMsg').style.display='none'; const dp=$('donePanel'); if(dp) dp.style.display='none'; } if(['tax','total'].includes(e.target.id)){ syncDetailMath(); } refreshAmountAfterRowEdit(); } });
 const _ub=$('undoDel'); if(_ub) _ub.addEventListener('click',()=>{
   if(!_lastDeleted) return;
   const tb=$('items'); const ref=(_lastDeleted.after&&_lastDeleted.after.parentNode===tb)?_lastDeleted.after:null;

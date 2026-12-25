@@ -23,6 +23,8 @@ button.addhist{all:unset;box-sizing:border-box;color:#0a7a42;font-weight:700;fon
 .progress{height:8px;background:#e5e5e5;border-radius:99px;overflow:hidden;margin-top:8px}
 .progress>i{display:block;height:100%;background:#005daa;width:40%;animation:pp 1.2s infinite alternate}
 @keyframes pp{from{margin-left:0}to{margin-left:60%}}
+.salehit{color:#b00020}
+.salehint{margin-top:8px;color:#b00020;font-weight:800}
 </style></head>
 <body class="shell"><main>
 
@@ -89,7 +91,7 @@ button.addhist{all:unset;box-sizing:border-box;color:#0a7a42;font-weight:700;fon
 const $=id=>document.getElementById(id);
 const T=(k,v)=>I18N.T(k,v);
 function esc(s){ return Shell.esc(s); }
-const SRC={manual:'手工录入',history:'从买过的记录添加',photo:'拍价签'};
+const SRC={manual:'手工录入',history:'从买过的记录添加',photo:'拍价签',catalog:'商品总库'};
 let curView='home';
 function show(view){ ['home','manual','confirm','history','item'].forEach(v=>$('view-'+v).style.display=(v===view?'block':'none')); curView=view; document.body.classList.toggle('notabs',view==='confirm'); window.scrollTo(0,0); if(view==='home') renderQuery(); }
 function msg(t){ Shell.toast(t); }
@@ -105,6 +107,24 @@ function normalizeRec(r){ const o={...r}; if(o.price===undefined||o.price===null
 function entryDateOf(r){ if(!r.created_at) return ''; if(/^\d{4}-\d{2}-\d{2}/.test(r.created_at)) return r.created_at.slice(0,10); const d=new Date(r.created_at); if(!isNaN(d)) return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); return String(r.created_at); }
 function localNowISO(){ const d=new Date(); const p=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds()); }
 function priceNum(r){ const v=parseFloat(r.price); return isNaN(v)?null:v; }
+function catalogPrice(r){
+  const hit=(window.MiniCost&&MiniCost.masterCatalog&&r&&r.item_code)?MiniCost.masterCatalog.lookup({item_code:r.item_code}):null;
+  const saleTo=String((r&&r.saleTo)||(hit&&hit.saleTo)||'');
+  const num=v=>{ const n=Number(v); return Number.isFinite(n)&&n>0?n:null; };
+  const stored=priceNum(r);
+  const regular=num(r&&r.regularPrice) || num(hit&&hit.regularPrice) || stored;
+  const sale=num(r&&r.salePrice) || num(hit&&hit.salePrice);
+  const disc=num(r&&r.discountAmount) || num(hit&&hit.discountAmount);
+  return {regular, sale, disc, stored, saleTo};
+}
+function priceBits(r){
+  const p=catalogPrice(r);
+  const bits=[];
+  if(p.regular!=null) bits.push(T('正常价 {p}',{p:'$'+p.regular.toFixed(2)}));
+  else if(p.stored!=null) bits.push('$'+p.stored.toFixed(2));
+  if(p.sale!=null && (p.regular==null || p.sale<p.regular)) bits.push(T('折后 {p}',{p:'$'+p.sale.toFixed(2)})+(p.disc!=null?' · '+T('立减 {p}',{p:'$'+p.disc.toFixed(2)}):''));
+  return bits;
+}
 function clearCurrent(){ confirmItems=[]; $('fileCamera').value=''; $('fileAlbum').value=''; $('ocrStatus').textContent=''; $('ocrCard').style.display='none'; $('confirmRows').innerHTML=''; }
 function showDone(text){ msg(text); show('home'); }
 $('confirmBack').addEventListener('click',()=>{ clearCurrent(); show('home'); });
@@ -138,16 +158,30 @@ async function renderQuery(useCache){
     if(!rows.length){ box.innerHTML='<div class="cardx"><div class="empty">'+esc(_wCache.length?T('没有找到'):T('还没有待购商品，点「添加待购」开始'))+'</div></div>'; return; }
     const card=document.createElement('div'); card.className='cardx';
     rows.forEach(r=>{ const pv=priceNum(r); const row=document.createElement('div'); row.className='row';
-      row.innerHTML='<div class="m"><div class="t">'+esc(r.item_name||T('（无名称）'))+'</div><div class="d">'+esc((r.item_code||T('无代码'))+' · '+(pv===null?'—':'$'+pv.toFixed(2)))+'</div></div><div class="chev">›</div>';
+      const bits=priceBits(r); row.innerHTML='<div class="m"><div class="t">'+esc(r.item_name||T('（无名称）'))+'</div><div class="d">'+esc((r.item_code||T('无代码'))+' · '+(bits.length?bits.join(' · '):'—'))+'</div></div><div class="chev">›</div>';
       row.addEventListener('click',()=>openItem(r)); card.appendChild(row); });
     box.innerHTML=''; box.appendChild(card);
   }catch(e){ box.innerHTML='<div class="cardx"><div class="empty warn">'+esc(T('读取失败：{e}',{e:(e.message||e)}))+'</div></div>'; }
 }
 let _item=null;
 function openItem(r){ _item=r; show('item'); renderItem(); }
+
+function priceDetailHtml(r){
+  const p=catalogPrice(r);
+  const kv=(k,v,cls)=>'<div class="kv"><span>'+esc(T(k))+'</span><b'+(cls?' class="'+cls+'"':'')+'>'+esc(v)+'</b></div>';
+  let h='';
+  if(p.regular!=null) h+=kv('正常参考价','$'+p.regular.toFixed(2));
+  else if(p.stored!=null) h+=kv('当前价格','$'+p.stored.toFixed(2));
+  else if(p.sale==null) h+=kv('当前价格','—');
+  if(p.sale!=null && (p.regular==null || p.sale<p.regular)){
+    h+=kv('折后价','$'+p.sale.toFixed(2)+(p.disc!=null?' · '+T('立减 {p}',{p:'$'+p.disc.toFixed(2)}):''),'salehit');
+    const today=new Date(); const ymd=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0'); const live=!!(p.saleTo && p.saleTo>=ymd); h+='<div class="salehint">'+esc(live?T('正在打折，值得买'):T('近期有折扣记录，以门店现场为准'))+'</div>';
+  }
+  return h;
+}
 function renderItem(){ const r=_item; if(!r) return; const pv=priceNum(r);
   const kv=(k,v)=>'<div class="kv"><span>'+esc(T(k))+'</span><b>'+esc(v)+'</b></div>';
-  $('itemBody').innerHTML='<div class="cardx pad"><div class="row static" style="padding:0;min-height:0"><div class="m"><div class="t">'+esc(r.item_name||T('（无名称）'))+'</div></div></div><div style="margin-top:8px">'+kv('商品代码',r.item_code||T('无代码'))+kv('当前价格',pv===null?'—':'$'+pv.toFixed(2))+kv('录入日期',entryDateOf(r))+kv('来源',T(SRC[r.source]||r.source||''))+'</div></div><div style="margin-top:16px"><button type="button" class="btnx danger" id="itemDel">'+esc(T('删除'))+'</button></div>';
+  $('itemBody').innerHTML='<div class="cardx pad"><div class="row static" style="padding:0;min-height:0"><div class="m"><div class="t">'+esc(r.item_name||T('（无名称）'))+'</div></div></div><div style="margin-top:8px">'+kv('商品代码',r.item_code||T('无代码'))+priceDetailHtml(r)+kv('录入日期',entryDateOf(r))+kv('来源',T(SRC[r.source]||r.source||''))+'</div></div><div style="margin-top:16px"><button type="button" class="btnx danger" id="itemDel">'+esc(T('删除'))+'</button></div>';
   $('itemDel').addEventListener('click',async()=>{ if(confirm(T('确定从待购清单删除这一条吗？'))){ await wDelete(r.id); msg(T('已删除')); show('home'); } });
 }
 // 拍照/相册识别 -> 核对页（不点确认不保存）

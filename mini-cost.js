@@ -464,17 +464,23 @@
     for (const row of fileRows) {
       if (!row || !row.item_code) continue;
       const rec = { item_code: String(row.item_code), barcode: String(row.barcode || ''), name: String(row.name || '') };
+      for (const k of ['regularPrice','salePrice','discountAmount','saleTo','priceSource','saleSource']) if (row[k] !== undefined && row[k] !== null && row[k] !== '') rec[k] = row[k];
       map['c:' + rec.item_code] = rec;
       if (rec.barcode) map['b:' + rec.barcode] = rec;
     }
     for (const row of CATALOG_SEED) {
       // 已核对的小票标准名优先于库里可能认错的简称
-      map['c:' + row.item_code] = { item_code: row.item_code, barcode: row.barcode || (map['c:' + row.item_code] && map['c:' + row.item_code].barcode) || '', name: row.name };
+      const prev = map['c:' + row.item_code] || {};
+      map['c:' + row.item_code] = { ...prev, item_code: row.item_code, barcode: row.barcode || prev.barcode || '', name: row.name };
     }
     if (saved && typeof saved === 'object') {
       for (const k of Object.keys(saved)) {
-        map[k] = saved[k];
-        const rec = saved[k];
+        const prev = map[k] || {};
+        const rec = { ...prev, ...(saved[k] || {}) };
+        for (const pk of ['regularPrice','salePrice','discountAmount','saleTo','priceSource','saleSource']) {
+          if ((rec[pk] === undefined || rec[pk] === null || rec[pk] === '') && prev[pk] !== undefined) rec[pk] = prev[pk];
+        }
+        map[k] = rec;
         if (rec && rec.barcode) map['b:' + rec.barcode] = rec;
       }
     }
@@ -525,6 +531,17 @@
       if (!name || nameIncomplete(name)) continue;
       if (!code && !barcode) continue;
       const row = { item_code: code, barcode: barcode, name: name };
+      const paid = Number(it.price);
+      const sav = Number(it.instant_savings || it.discount || 0);
+      if (Number.isFinite(paid) && paid > 0) {
+        row.regularPrice = Math.round(paid * 100) / 100;
+        row.priceSource = 'receipt';
+        if (Number.isFinite(sav) && sav > 0) {
+          row.salePrice = Math.round((paid - sav) * 100) / 100;
+          row.discountAmount = Math.round(sav * 100) / 100;
+          row.saleSource = 'receipt';
+        }
+      }
       if (code) map['c:' + code] = { ...(map['c:' + code] || {}), ...row };
       if (barcode) map['b:' + barcode] = { ...(map['b:' + barcode] || {}), ...row };
     }
@@ -579,7 +596,9 @@
       seen[id] = 1;
       const learned = !!(code && saved['c:' + code]) || !!(barcode && saved['b:' + barcode]);
       const origin = (code && base[code]) ? 'catalog' : (learned ? 'receipt' : 'catalog');
-      out.push({ item_code: code, name: String(rec.name || ''), barcode: barcode, origin: origin });
+      const fileHit = (window.COSTCO_CATALOG || []).find ? null : null;
+      const priced = { ...(code && Array.isArray(window.COSTCO_CATALOG) ? (window.COSTCO_CATALOG.find(x => String(x.item_code) === code) || {}) : {}), ...rec };
+      out.push({ item_code: code, name: String(rec.name || ''), barcode: barcode, origin: origin, regularPrice: priced.regularPrice ?? null, salePrice: priced.salePrice ?? null, discountAmount: priced.discountAmount ?? null, saleTo: priced.saleTo || '' });
     }
     out.sort((a, b) => String(a.item_code || a.barcode).localeCompare(String(b.item_code || b.barcode), undefined, { numeric: true }));
     return out;
