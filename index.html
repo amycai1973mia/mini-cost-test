@@ -10,6 +10,7 @@
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="parser.js"></script>
 <script src="preprocess.js"></script>
+<script src="costco-catalog.js"></script>
 <script src="mini-cost.js"></script>
 <style>
 body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f6f6f6;color:#111;font-size:20px;line-height:1.5}
@@ -187,6 +188,7 @@ body.shell #photoConfirm,body.shell #askMore{border-width:2px}
     <tr><th data-i18n>购买日期</th><td><input class="field" id="date" inputmode="numeric" type="text" autocomplete="off" data-i18n-ph placeholder="例如 2026/10/03"><div id="dateHint" class="small warn" style="display:none"></div></td></tr>
   </table>
   <h2 class="h2x" data-i18n>商品</h2>
+  <p class="small" id="codeFirstHint" data-i18n>请重点核对货号 / 项目号码。商品名称如果识别错了，可以略过，不影响保存。</p>
   <table class="items"><colgroup><col style="width:25%"><col style="width:43%"><col style="width:23%"><col style="width:9%"></colgroup><thead><tr><th data-i18n>代码</th><th data-i18n>名称</th><th data-i18n>金额 $</th><th></th></tr></thead><tbody id="items"></tbody></table>
   <div id="undoBox"><button type="button" id="undoDel" data-i18n>↩ 恢复刚删的一行</button></div>
   <button type="button" id="addItemBtn" class="addbtn" data-i18n>＋ 加一行商品</button>
@@ -520,6 +522,26 @@ function collectReceipt(){
 }
 
 let _amountWarnArmed=false;
+
+function applyCatalogToRow(tr){
+  if(!tr||!window.MiniCost||!MiniCost.masterCatalog) return;
+  const codeEl=tr.querySelector('.f-code'), nameEl=tr.querySelector('.f-name');
+  if(!codeEl||!nameEl) return;
+  const hit=MiniCost.masterCatalog.lookup({item_code:codeEl.value.trim()});
+  const note=tr.querySelector('.noteTxt');
+  if(!hit){ if(note && note.dataset.catalog==='1'){ note.textContent=''; note.dataset.catalog=''; } return; }
+  const cur=nameEl.value.trim();
+  const incomplete=!cur || cur.length<3 || /[?？]/.test(cur) || /没看清|未识别/.test(cur);
+  if(incomplete){
+    if(!nameEl.dataset.ocrName) nameEl.dataset.ocrName=cur;
+    nameEl.value=hit.name;
+  }
+  if(note){
+    note.dataset.catalog='1';
+    note.className='note';
+    note.textContent=T('本地总表：{n}',{n:hit.name})+(nameEl.dataset.ocrName? ' · '+T('识别原文：{n}',{n:nameEl.dataset.ocrName||'—'}) : '');
+  }
+}
 function createItemRow(it){
   const tb=$('items');
   const tr=document.createElement('tr'); tr.className='itemrow'+(it.manual?' manualrow':'');
@@ -543,19 +565,22 @@ function createItemRow(it){
     refreshCountAfterRowEdit();
   });
   tr.querySelectorAll('input').forEach(el=>el.addEventListener('input',()=>refreshCountAfterRowEdit()));
+  codeEl.addEventListener('input',()=>applyCatalogToRow(tr));
   tb.appendChild(tr);
+  applyCatalogToRow(tr);
   // 每一条折扣单独一行红字（一件商品可能有两条折扣）；旧记录只有 discount 合计时显示一行
   if(it.discount_too_big){ tr.querySelector('.f-price').classList.add('warn'); }
   const _discList=(Array.isArray(it.discounts)&&it.discounts.length)? it.discounts.map(x=>({code:x.code||'',ref:x.ref||'',amount:-Math.abs(Number(x.amount)||0)}))
     : ((it.discount!==''&&it.discount!==undefined&&it.discount!==null)? [{code:it.discount_code||'',ref:it.discount_for||'',amount:-Math.abs(Number(it.discount)||0)}] : []);
   for(const dd of _discList){
     const d=document.createElement('tr'); d.className='itemrow-discount discrow';
-    d.innerHTML='<td></td><td class="disc-label">↳ '+T('折扣')+'<span class="dcode"></span></td><td><input class="field f-discount" inputmode="decimal" type="text" autocomplete="off" aria-label="'+T('折扣金额')+'"></td><td></td>';
+    d.innerHTML='<td></td><td class="disc-label">↳ '+T('折扣')+'<span class="dcode"></span></td><td><input class="field f-discount" inputmode="decimal" type="text" autocomplete="off" aria-label="'+T('折扣金额')+'"></td><td style="text-align:center"><button type="button" class="rowdelbtn" aria-label="'+T('删除这行')+'" title="'+T('删除这行')+'">✕</button></td>';
     const codeTxt=[dd.code, dd.ref?('/'+dd.ref):''].filter(Boolean).join(' ');
     d.querySelector('.dcode').textContent=codeTxt;
     d.dataset.code=dd.code; d.dataset.ref=dd.ref;
     d.querySelector('.f-discount').value=Number(dd.amount).toFixed(2);
     d.querySelector('.f-discount').addEventListener('input',()=>refreshCountAfterRowEdit());
+    d.querySelector('.rowdelbtn').addEventListener('click',()=>{ d.remove(); refreshCountAfterRowEdit(); });
     tr.dataset.hasDiscount='1'; tb.appendChild(d);
   }
   if(!it.manual && it.code_from_discount){ note.className='note'; note.textContent=T('代码是从下面折扣行的 /代码 补上的，请扫一眼'); }
@@ -858,6 +883,15 @@ $('restartBtn').addEventListener('click',()=>{
 });
 $('saveBtn').addEventListener('click',async()=>{
   const rec=collectReceipt();
+  if(window.MiniCost&&MiniCost.masterCatalog){
+    rec.items=(rec.items||[]).map(it=>{
+      const hit=MiniCost.masterCatalog.lookup({item_code:it.item_code, barcode:it.barcode});
+      const nm=String(it.item_name||'').trim();
+      const bad=!nm || nm.length<3 || /[?？]/.test(nm) || /没看清|未识别/.test(nm);
+      if(hit && bad){ return {...it, ocr_name: it.ocr_name||nm, item_name: hit.name, catalog_match:'local'}; }
+      return it;
+    });
+  }
   if(!rec.items.length){ $('saveMsg').style.display='block'; $('saveMsg').textContent=T('一件商品都没有，先识别一张小票再入库。'); return; }
   // 金额对不上：先提醒差多少，不硬卡死；用户再点一次确认仍可入库
   const sm=sumsFromDOM();

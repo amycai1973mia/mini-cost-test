@@ -452,16 +452,36 @@
     { item_code: '2392786', name: 'PIZZA SINGLE' }
   ];
   function catalogKey() { return testMode() ? CATALOG_TEST_KEY : CATALOG_KEY; }
+  let _catalogCache = null;
+  let _catalogCacheKey = '';
   function catalogLoad() {
-    const saved = readJSON(catalogKey(), null);
+    const key = catalogKey();
+    if (_catalogCache && _catalogCacheKey === key) return _catalogCache;
+    const saved = readJSON(key, null);
     const map = {};
-    for (const row of CATALOG_SEED) map['c:' + row.item_code] = { item_code: row.item_code, barcode: row.barcode || '', name: row.name };
-    if (saved && typeof saved === 'object') {
-      for (const k of Object.keys(saved)) map[k] = saved[k];
+    const fileRows = Array.isArray(window.COSTCO_CATALOG) ? window.COSTCO_CATALOG : [];
+    for (const row of fileRows) {
+      if (!row || !row.item_code) continue;
+      const rec = { item_code: String(row.item_code), barcode: String(row.barcode || ''), name: String(row.name || '') };
+      map['c:' + rec.item_code] = rec;
+      if (rec.barcode) map['b:' + rec.barcode] = rec;
     }
+    for (const row of CATALOG_SEED) {
+      // 已核对的小票标准名优先于库里可能认错的简称
+      map['c:' + row.item_code] = { item_code: row.item_code, barcode: row.barcode || (map['c:' + row.item_code] && map['c:' + row.item_code].barcode) || '', name: row.name };
+    }
+    if (saved && typeof saved === 'object') {
+      for (const k of Object.keys(saved)) {
+        map[k] = saved[k];
+        const rec = saved[k];
+        if (rec && rec.barcode) map['b:' + rec.barcode] = rec;
+      }
+    }
+    _catalogCache = map;
+    _catalogCacheKey = key;
     return map;
   }
-  function catalogSave(map) { writeJSON(catalogKey(), map); }
+  function catalogSave(map) { writeJSON(catalogKey(), map); _catalogCache = null; }
   function catalogLookup(q) {
     const map = catalogLoad();
     const code = String((q && (q.item_code || q.code)) || '').trim();
@@ -520,7 +540,7 @@
     testMode, setTestMode, testReceipts, testSales, currentClassification,
     addTestReceipt, deleteTestReceipt, clearTestReceipts,
     testWishAll, testWishAdd, testWishDelete,
-    masterCatalog: { lookup: catalogLookup, enrichItems: catalogEnrichItems, upsertFromReceipt: catalogUpsertFromReceipt, lookupCloud: catalogLookupCloud },
+    masterCatalog: { lookup: catalogLookup, enrichItems: catalogEnrichItems, upsertFromReceipt: catalogUpsertFromReceipt, lookupCloud: catalogLookupCloud, size: function(){ const m=catalogLoad(); return Object.keys(m).filter(k=>k.indexOf('c:')===0).length; } },
     aiReceiptParser: { getConfig: aiGetConfig, saveConfig: aiSaveConfig, clearConfig: aiClearConfig, isReady: aiIsReady, status: aiStatus, parseReceiptImage: aiParseReceiptImage }
   };
 })();

@@ -3,7 +3,10 @@
 // 语言选择：设置里「跟随系统（默认）/ 中文 / English」，存在本机 localStorage 'cpa_lang'；
 // 跟随系统时，系统语言是 zh 开头就用中文，其他情况用英文。
 (function(){
-const EN = {"录入小票":"Add receipt",
+const EN = {"请重点核对货号 / 项目号码。商品名称如果识别错了，可以略过，不影响保存。":"Check the item number first. If the product name was recognized incorrectly, you can skip it. Saving is not blocked.",
+"本地总表：{n}":"Local catalog: {n}",
+"识别原文：{n}":"Recognized text: {n}",
+"录入小票":"Add receipt",
 "录入待购":"Add to wishlist",
 "AI 模块录入":"AI module entry",
 "AI 模块录入（API 预留）":"AI module entry (API reserved)",
