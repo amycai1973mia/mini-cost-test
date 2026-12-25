@@ -597,6 +597,9 @@ function sumsFromDOM(){
 
 let _parsedInvoice='';
 function render(r,raw){
+  if(r && Array.isArray(r.items) && window.MiniCost && MiniCost.masterCatalog){
+    r.items = MiniCost.masterCatalog.enrichItems(r.items);
+  }
   _parsedInvoice=(r&&r.invoice_number)?String(r.invoice_number):'';
   $('result').style.display='block';
   $('saveMsg').style.display='none'; const sb=$('saveBtn'); sb.disabled=false; sb.textContent=T('确认入库');
@@ -876,6 +879,7 @@ $('saveBtn').addEventListener('click',async()=>{
   }catch(e){ $('saveMsg').style.display='block'; $('saveMsg').textContent=T('连不上云端，没有入库：{e}',{e:(e&&e.message?e.message:e)}); return; }
   try{
     await idbAdd(rec);
+    try{ if(window.MiniCost&&MiniCost.masterCatalog) MiniCost.masterCatalog.upsertFromReceipt(rec); }catch(e){}
     const cnt=rec.item_count;
     const msg=T('已入库 ✓ 共 {n} 件，总计 {t}',{n:cnt,t:rec.total!==null?'$'+Number(rec.total).toFixed(2):'—'});
     $('saveMsg').style.display='block'; $('saveMsg').textContent=msg;

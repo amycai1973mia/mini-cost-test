@@ -426,6 +426,92 @@
     return { ok: false, reason: 'not_implemented', message: 'AI 模块已预留，配置 API 后即可使用' };
   }
 
+
+  const CATALOG_KEY = 'mini_cost_master_catalog';
+  const CATALOG_TEST_KEY = 'mini_cost_test_master_catalog';
+  const CATALOG_SEED = [
+    { item_code: '84', name: 'COKE 32*355' },
+    { item_code: '310052', name: 'PEPSI 32 PK' },
+    { item_code: '339054', name: 'PF GOLDFISH' },
+    { item_code: '669', name: '5 DOZ EGGS' },
+    { item_code: '30859', name: 'CBTTA 9 GRN' },
+    { item_code: '2118759', name: 'BABY NAPPA' },
+    { item_code: '695035', name: 'ORGANIC HOMO' },
+    { item_code: '1774179', name: 'DWNY LT OCN' },
+    { item_code: '2446056', name: 'SCOTTIES' },
+    { item_code: '31097', name: 'PORK LOIN' },
+    { item_code: '326031', name: 'CHICKEN STRP' },
+    { item_code: '15071', name: 'KS COFFEE' },
+    { item_code: '31098', name: 'PORK LOIN' },
+    { item_code: '313740', name: 'KS FACIAL' },
+    { item_code: '1793017', name: 'KIMCHI 1.5KG' },
+    { item_code: '144480', name: 'ACTIVIA' },
+    { item_code: '1617507', name: 'KS UNS CASHE' },
+    { item_code: '366500', name: 'SOFTSOAP LS' },
+    { item_code: '1920495', name: 'KS DIAPER S6' },
+    { item_code: '2392786', name: 'PIZZA SINGLE' }
+  ];
+  function catalogKey() { return testMode() ? CATALOG_TEST_KEY : CATALOG_KEY; }
+  function catalogLoad() {
+    const saved = readJSON(catalogKey(), null);
+    const map = {};
+    for (const row of CATALOG_SEED) map['c:' + row.item_code] = { item_code: row.item_code, barcode: row.barcode || '', name: row.name };
+    if (saved && typeof saved === 'object') {
+      for (const k of Object.keys(saved)) map[k] = saved[k];
+    }
+    return map;
+  }
+  function catalogSave(map) { writeJSON(catalogKey(), map); }
+  function catalogLookup(q) {
+    const map = catalogLoad();
+    const code = String((q && (q.item_code || q.code)) || '').trim();
+    const barcode = String((q && q.barcode) || '').trim();
+    if (code && map['c:' + code]) return { ...map['c:' + code], matched_by: 'item_code', catalog_match: 'local' };
+    if (barcode && map['b:' + barcode]) return { ...map['b:' + barcode], matched_by: 'barcode', catalog_match: 'local' };
+    if (barcode && map['c:' + barcode]) return { ...map['c:' + barcode], matched_by: 'barcode', catalog_match: 'local' };
+    return null;
+  }
+  function nameIncomplete(name) {
+    const n = String(name || '').trim();
+    if (!n || n.length < 3) return true;
+    if (/[?？]/.test(n)) return true;
+    if (/没看清|未识别/.test(n)) return true;
+    const letters = (n.match(/[A-Za-z\u4e00-\u9fff]/g) || []).length;
+    return letters < 2;
+  }
+  function catalogEnrichItems(items) {
+    return (items || []).map(it => {
+      if (!it || it.is_discount || it.is_fee) return it;
+      const hit = catalogLookup({ item_code: it.item_code || it.code, barcode: it.barcode });
+      if (!hit) return it;
+      const out = { ...it, catalog_match: 'local' };
+      if (nameIncomplete(it.item_name || it.name)) {
+        out.ocr_name = it.item_name || it.name || '';
+        out.item_name = hit.name;
+      } else if (!out.ocr_name && String(it.item_name || '') !== hit.name) {
+        out.ocr_name = it.item_name || '';
+      }
+      if (!out.item_code && hit.item_code) out.item_code = hit.item_code;
+      return out;
+    });
+  }
+  function catalogUpsertFromReceipt(receipt) {
+    const map = catalogLoad();
+    for (const it of productRows(receipt || {})) {
+      const code = codeOf(it);
+      const barcode = String(it.barcode || '').trim();
+      const name = nameOf(it);
+      if (!name || nameIncomplete(name)) continue;
+      if (!code && !barcode) continue;
+      const row = { item_code: code, barcode: barcode, name: name };
+      if (code) map['c:' + code] = { ...(map['c:' + code] || {}), ...row };
+      if (barcode) map['b:' + barcode] = { ...(map['b:' + barcode] || {}), ...row };
+    }
+    catalogSave(map);
+    return map;
+  }
+  async function catalogLookupCloud() { return null; }
+
   window.MiniCost = {
     netPaid, daysBetween, addDays, receiptKey, dedupeReceipts, isDuplicateReceipt,
     reviewReceipt, findSale, classifyItem, classifyReceipts, productRows,
@@ -434,6 +520,7 @@
     testMode, setTestMode, testReceipts, testSales, currentClassification,
     addTestReceipt, deleteTestReceipt, clearTestReceipts,
     testWishAll, testWishAdd, testWishDelete,
+    masterCatalog: { lookup: catalogLookup, enrichItems: catalogEnrichItems, upsertFromReceipt: catalogUpsertFromReceipt, lookupCloud: catalogLookupCloud },
     aiReceiptParser: { getConfig: aiGetConfig, saveConfig: aiSaveConfig, clearConfig: aiClearConfig, isReady: aiIsReady, status: aiStatus, parseReceiptImage: aiParseReceiptImage }
   };
 })();

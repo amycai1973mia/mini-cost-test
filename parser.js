@@ -59,6 +59,30 @@ function _correctPriceToken(tok){
 }
 // 2026-12-16 Amy 定的折扣规则：金额后面带负号（5.00- / 6.00-GP）= 打折；编码前四位是 0000（0000399239）= 打折编码；
 // 折扣行常写成「0000折扣码 / 被折商品代码 金额-」。OCR 常把开头的 0 切掉、把 / 认成 7 或 |、把负号丢掉，所以几条线索任一成立就算折扣。
+
+// 规则 A/B（2026-12-24）：商品区里带负数金额的行，第一轮直接当折扣。
+// 负数形式：-4.00、- 4.00、-$3.50、4.00-、5.00-GP。汇总行除外。
+// 前面代码乱码时丢掉乱码前缀，不报错；能干净取出 /被折货号 就保留用来挂靠。
+function _negativeDiscountLine(t){
+  const s=String(t||'').trim();
+  if(!s) return null;
+  if(/SUBTOTAL|TOTAL\s*DISCOUNT|\bTOTAL\b|\bTAX\b|ENVIR|DEPOSIT|EPOSIT/i.test(s)) return null;
+  let amount=null;
+  const trail=s.match(/(\d{1,4}\.\d{2})\s*-\s*(GP|G)?\s*$/i);
+  const lead=s.match(/(?:^|\s)-\s*\$?\s*(\d{1,4}\.\d{2})\b/) || s.match(/-\$\s*(\d{1,4}\.\d{2})\b/);
+  if(trail) amount=parseFloat(trail[1]);
+  else if(lead) amount=parseFloat(lead[1]);
+  else return null;
+  if(!(amount>0)) return null;
+  let ref='';
+  const refM=s.match(/\/\s*(\d{3,7})\b/);
+  if(refM) ref=refM[1];
+  let code='';
+  const prefix=s.replace(/\/\s*\d{3,7}\b/, ' ').replace(/-?\$?\s*\d{1,4}\.\d{2}\s*-?\s*(GP|G)?\s*$/i,'').trim();
+  const clean=prefix.match(/^(\d{6,14})$/);
+  if(clean) code=clean[1];
+  return {code, ref, amount, conf:0.85};
+}
 function _discountLine(t){
   const s=String(t).trim();
   const amtM=[...s.matchAll(/(\d{1,4}\.\d{2})\s*(-)?/g)]; const last=amtM.length?amtM[amtM.length-1]:null;
@@ -185,6 +209,7 @@ function parseReceipt(inputLines){
   }
   for(const l of itemLines){
     const t=l.text.trim(); if(!t) continue;
+    { const nd=_negativeDiscountLine(t); if(nd){ items.push({item_code:nd.code,item_name:'折扣',price:-nd.amount,quantity:1,confidence:Math.min(l.conf??0.5,nd.conf),is_discount:true,discount:'',discount_code:'',discount_for:nd.ref,attached_fees:[],raw_text:t}); pending=null; continue; } }
     const op=_orphanPrice(t);
     if(op!==null && !['TOTAL','SUBTOTAL','TAX'].some(w=>t.toUpperCase().includes(w))){
       let filled=false;
@@ -194,6 +219,7 @@ function parseReceipt(inputLines){
     }
     if(pending!==null){ pending=[pending[0],pending[1],pending[2],pending[3]+1]; if(pending[3]>2) pending=null; }
     if(/ENVIR|EPOSIT|DEP[AEOA0]SIT|DEPOSIT|\bPOSIT\b/i.test(t)){ attachFee(_feeFromLine(t,l.conf)); pending=null; continue; }
+    { const nd=_negativeDiscountLine(t); if(nd){ items.push({item_code:nd.code,item_name:'折扣',price:-nd.amount,quantity:1,confidence:Math.min(l.conf??0.5,nd.conf),is_discount:true,discount:'',discount_code:'',discount_for:nd.ref,attached_fees:[],raw_text:t}); pending=null; continue; } }
     { const dl=_discountLine(t); if(dl){ items.push({item_code:dl.code,item_name:'折扣',price:dl.amount===null?'':-dl.amount,quantity:1,confidence:Math.min(l.conf??0.5,dl.conf),is_discount:true,discount:'',discount_code:'',discount_for:dl.ref,attached_fees:[],raw_text:t}); pending=null; continue; } } // 费用不当商品、金额不串给下一件；按顺序挂到上一件商品下面
     if(/^20\d{2}[/\-]\d{1,2}[/\-]/.test(t)) continue; // 底部日期行不是商品
     // 行首杂字符 (Tesseract 常加 £/§/单个数字) 先剥掉; 代码与 **KS 这类符号黏连也要拆
@@ -298,7 +324,7 @@ function parseReceipt(inputLines){
     unread_discount_rows:unreadDisc.length, orphan_discount_rows:orphanDisc.length,
     discount_mismatch: totalDiscount!==null && Math.abs(_discSum(merged)-totalDiscount)>0.005};
 }
-if(typeof module!=='undefined'&&module.exports) module.exports={parseReceipt,cleanName,dedupeMergeParts,seamRowMatch,amountCheck,fullAmountCheck,fuzzyCorrectName};
+if(typeof module!=='undefined'&&module.exports) module.exports={_negativeDiscountLine,parseReceipt,cleanName,dedupeMergeParts,seamRowMatch,amountCheck,fullAmountCheck,fuzzyCorrectName};
 
 // --- 多张接缝自动去重 + 金额闭环（用户要求：不能让用户手工删接缝重复）---
 // 规则：只有“前图末尾与后图开头连续多行顺序重合”才算接缝重复；买两件同款（如两件BOUNTY）
