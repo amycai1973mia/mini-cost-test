@@ -109,34 +109,54 @@ body.shell #donePanel{border-width:2px}
 body.shell #photoConfirm,body.shell #askMore{border-width:2px}
 
 
-/* 核对页三行排版：代码 / 金额错位半行 / 名称全宽 */
-table.items thead{display:none}
-table.items, table.items tbody, table.items tr, table.items td{display:block;width:100%}
+/* 核对页紧凑横排：代码 | 金额下错半行 | 名称 | 删除 */
+table.items{display:block;width:100%;font-size:12px}
+table.items thead, table.items tbody, table.items tr, table.items td{display:block;width:100%}
 table.items td{overflow:visible;border-bottom:0;padding:0}
-table.items tr.itemrow{border:1px solid #ddd;border-radius:12px;background:#fff;margin:8px 0;padding:8px 8px 6px}
-table.items tr.discrow, table.items tr.feerow{margin:0 0 8px;padding:4px 8px 6px;background:#fff8f8;border-radius:10px}
-.item-line{display:flex;align-items:center;gap:8px;margin:4px 0}
-.item-line .lbl{flex:0 0 auto;font-size:15px;font-weight:700;color:#333;white-space:nowrap}
-.item-line .f-code{flex:1;min-width:0}
-.line-price{margin-left:40%;}
-.line-price .f-price{flex:1;min-width:0}
-.line-name{display:block}
-.line-name .lbl{display:block;margin-bottom:2px}
-.line-name .f-name{width:100%;box-sizing:border-box}
-.line-name .noteTxt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
-.code-wrap{position:relative;flex:1;min-width:0}
+table.items thead tr{display:grid;grid-template-columns:28% 24% minmax(0,1fr) 26px;gap:4px;align-items:end;padding:2px 2px 4px;font-size:12px;color:#333}
+table.items thead th{font-size:12px;font-weight:700;padding:0;border:0;white-space:nowrap}
+table.items tr.itemrow{border-bottom:1px solid #eee;margin:0;padding:2px 0;background:#fff}
+.item-grid{display:grid;grid-template-columns:28% 24% minmax(0,1fr) 26px;gap:4px;align-items:start;min-height:46px}
+.item-grid .lbl{display:none}
+.item-line{display:block;margin:0}
+.line-code,.line-name{align-self:start}
+.line-price{margin-left:0;margin-top:11px}
+.line-price .f-price,.line-code .f-code,.line-name .f-name{width:100%;box-sizing:border-box}
+table.items input.field.itemfield{font-size:12px;padding:3px 4px;min-height:28px;height:28px;border-width:1px;border-radius:6px}
+.line-name .f-name{overflow-x:auto;text-overflow:ellipsis}
+.itemrow .noteTxt,.itemrow .line-name .note,.itemrow .line-name .note2,.itemrow .line-name .manualtag{display:none}
+.item-grid .rowdelbtn{width:24px;height:28px;font-size:16px;padding:0;margin-top:0}
+table.items tr.discrow, table.items tr.feerow{margin:0;padding:1px 0 2px;background:#fff8f8;border-bottom:1px solid #f3d6d6}
+.code-wrap{position:relative;display:block;min-width:0}
 .code-wrap .f-code{width:100%;box-sizing:border-box}
-.catalog-suggest{position:absolute;left:0;right:0;top:100%;z-index:40;background:#fff;border:1px solid #005daa;border-radius:8px;box-shadow:0 4px 12px #0002;max-height:240px;overflow:auto}
-.catalog-suggest button{display:block;width:100%;text-align:left;background:#fff;color:#111;border:0;border-bottom:1px solid #eee;border-radius:0;padding:8px 10px;font-size:15px;margin:0}
-.sub-line{display:flex;align-items:center;gap:8px}
-.sub-line .disc-label,.sub-line .fee-label{flex:1;min-width:0}
-.sub-line .f-discount,.sub-line .f-fee-amount{width:96px;flex:0 0 96px}
-.sub-line .f-fee-name{flex:1;min-width:0}
+.catalog-suggest{position:absolute;left:0;min-width:180px;right:auto;top:100%;z-index:40;background:#fff;border:1px solid #005daa;border-radius:8px;box-shadow:0 4px 12px #0002;max-height:240px;overflow:auto}
+.catalog-suggest button{display:block;width:100%;text-align:left;background:#fff;color:#111;border:0;border-bottom:1px solid #eee;border-radius:0;padding:8px 10px;font-size:13px;margin:0}
+.sub-line{display:flex;align-items:center;gap:6px;min-height:26px}
+.sub-line .disc-label,.sub-line .fee-label{flex:1;min-width:0;font-size:12px;line-height:1.2}
+.sub-line .f-discount,.sub-line .f-fee-amount{width:72px;flex:0 0 72px;font-size:12px;min-height:26px;padding:2px 4px}
+.sub-line .f-fee-name{flex:1;min-width:0;font-size:12px;min-height:26px}
+.discrow .rowdelbtn,.feerow .rowdelbtn{width:24px;height:26px;font-size:16px;padding:0}
 .subtotalbar{position:static;overflow:visible;white-space:normal;word-break:break-word}
 .subtotalbar .sb-main,.subtotalbar .sb-cmp{white-space:normal;overflow:visible;word-break:break-word}
 .subtotalbar.sb-ok{background:#e6f4ea;border-color:#137333;color:#137333}
 .subtotalbar.sb-ok .sb-main,.subtotalbar.sb-ok .sb-cmp{color:#137333}
 body.shell .subtotalbar{position:static;bottom:auto}
+
+.meta-row{display:flex;gap:8px;align-items:flex-start;margin:6px 0 4px}
+.meta-field{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:12px;font-weight:700;color:#333}
+.meta-field input.field{min-height:36px;height:36px;font-size:14px;padding:4px 8px;margin:0}
+#confirmView #amount, #confirmView #fullAmount{display:none}
+table.items tr.itemrow{border-bottom:1px solid #d9dee5;padding:3px 0 4px}
+table.items tr.itemrow:nth-child(4n+1){background:#f7f9fb}
+.item-grid{grid-template-columns:26% 22% minmax(0,1fr) 40px;gap:6px;min-height:52px}
+table.items thead tr{grid-template-columns:26% 22% minmax(0,1fr) 40px}
+table.items input.field.itemfield{font-size:14px;padding:4px 5px;min-height:32px;height:32px}
+.line-price{margin-top:12px}
+.line-price .f-price{text-align:right;font-variant-numeric:tabular-nums}
+.item-grid .rowdelbtn{width:40px;height:40px;min-width:40px;min-height:40px;font-size:20px;margin-left:2px}
+.line-name{padding-right:4px}
+table.items tr.discrow, table.items tr.feerow{margin-top:2px;padding:4px 0 4px;border-bottom:1px solid #f0d0d0}
+.discrow .rowdelbtn,.feerow .rowdelbtn{width:40px;height:36px;min-width:36px;min-height:36px}
 </style>
 </head>
 <body class="shell">
@@ -149,6 +169,7 @@ body.shell .subtotalbar{position:static;bottom:auto}
     <button type="button" class="btnx pri" id="quickAddReceipt" style="flex:1">＋ <span data-i18n>录入小票</span></button>
     <button type="button" class="btnx sec" id="quickAddWish" style="flex:1">🛒 <span data-i18n>录入待购</span></button>
   </div>
+  <button type="button" class="btnx sec" id="quickCatalog" style="width:100%;margin:6px 0 4px">📚 <span data-i18n>商品总库</span></button>
   <div class="cardx pad" id="testEntryAdjust" style="margin-bottom:10px"></div>
   <div class="sec" data-i18n>待处理</div>
   <div class="cardx" id="adjTodo"></div>
@@ -212,13 +233,13 @@ body.shell .subtotalbar{position:static;bottom:auto}
 <div class="appbar"><button type="button" class="back" data-back aria-label="‹">‹</button><h1 data-i18n>核对小票</h1><span class="step" data-i18n>第 2 步，共 2 步</span></div>
 <div class="cardx pad" id="result" style="display:none">
   <p class="big" id="confirmBanner"></p>
-  <table>
-    <tr><th data-i18n>门店</th><td><input class="field" id="store" inputmode="numeric" type="text" autocomplete="off" data-i18n-ph placeholder="例如 255"></td></tr>
-    <tr><th data-i18n>购买日期</th><td><input class="field" id="date" inputmode="numeric" type="text" autocomplete="off" data-i18n-ph placeholder="例如 2026/10/03"><div id="dateHint" class="small warn" style="display:none"></div></td></tr>
-  </table>
+  <div class="meta-row" id="metaRow">
+    <label class="meta-field"><span data-i18n>门店</span><input class="field" id="store" inputmode="numeric" type="text" autocomplete="off" data-i18n-ph placeholder="例如 255"></label>
+    <label class="meta-field"><span data-i18n>购买日期</span><input class="field" id="date" inputmode="numeric" type="text" autocomplete="off" data-i18n-ph placeholder="例如 2026/10/03"><div id="dateHint" class="small warn" style="display:none"></div></label>
+  </div>
   <h2 class="h2x" data-i18n>商品</h2>
   <p class="small" id="codeFirstHint" data-i18n>请重点核对货号 / 项目号码。商品名称如果识别错了，可以略过，不影响保存。</p>
-  <table class="items"><tbody id="items"></tbody></table>
+  <table class="items"><thead><tr><th data-i18n>代码</th><th data-i18n>金额 $</th><th data-i18n>名称</th><th></th></tr></thead><tbody id="items"></tbody></table>
   <div id="undoBox"><button type="button" id="undoDel" data-i18n>↩ 恢复刚删的一行</button></div>
   <button type="button" id="addItemBtn" class="addbtn" data-i18n>＋ 加一行商品</button>
   <button type="button" id="addFeeBtn" class="addbtn" data-i18n>＋ 加一行费用（环保费 / 押金）</button>
@@ -235,8 +256,8 @@ body.shell .subtotalbar{position:static;bottom:auto}
   </div>
   <p id="count" class="big"></p>
   <p id="discCheck" class="big"></p>
-  <p id="amount" class="small"></p>
-  <p id="fullAmount" class="big"></p>
+  <p id="amount" class="small" hidden></p>
+  <p id="fullAmount" class="big" hidden></p>
   <div id="dedupBox"></div>
   <button id="retryPaddle" class="addbtn" style="display:none" data-i18n>还是不准？换更强的识别再试一次</button>
   <div id="saveMsg" role="status"></div>
@@ -585,6 +606,11 @@ function showCatalogSuggest(tr){
   }
   box.hidden=false;
 }
+function syncNameTip(tr){
+  const nameEl=tr && tr.querySelector('.f-name');
+  const note=tr && tr.querySelector('.noteTxt');
+  if(nameEl && note) nameEl.title=note.textContent||'';
+}
 function applyCatalogToRow(tr){
   if(!tr||!window.MiniCost||!MiniCost.masterCatalog) return;
   const codeEl=tr.querySelector('.f-code'), nameEl=tr.querySelector('.f-name');
@@ -607,7 +633,7 @@ function applyCatalogToRow(tr){
 function createItemRow(it){
   const tb=$('items');
   const tr=document.createElement('tr'); tr.className='itemrow'+(it.manual?' manualrow':'');
-  tr.innerHTML='<td colspan="4"><div class="item-line line-code"><span class="lbl">'+T('代码')+'</span><div class="code-wrap"><input class="field itemfield f-code" inputmode="numeric" type="text" autocomplete="off" aria-label="'+T('商品代码')+'"><div class="catalog-suggest" hidden></div></div><button type="button" class="rowdelbtn" aria-label="'+T('删除这行')+'" title="'+T('删除这行')+'">×</button></div><div class="item-line line-price"><span class="lbl">'+T('金额 $')+'</span><input class="field itemfield f-price" inputmode="decimal" type="text" autocomplete="off" aria-label="'+T('商品价格')+'" placeholder="'+T('没认出来')+'"></div><div class="item-line line-name"><span class="lbl">'+T('名称')+'</span><input class="field itemfield f-name" type="text" autocomplete="off" aria-label="'+T('商品名称')+'"><div class="noteTxt"></div></div></td>';
+  tr.innerHTML='<td colspan="4"><div class="item-grid"><div class="item-line line-code"><div class="code-wrap"><input class="field itemfield f-code" inputmode="numeric" type="text" autocomplete="off" aria-label="'+T('商品代码')+'"><div class="catalog-suggest" hidden></div></div></div><div class="item-line line-price"><input class="field itemfield f-price" inputmode="decimal" type="text" autocomplete="off" aria-label="'+T('商品价格')+'" placeholder="'+T('没认出来')+'"></div><div class="item-line line-name"><input class="field itemfield f-name" type="text" autocomplete="off" aria-label="'+T('商品名称')+'"><div class="noteTxt"></div></div><button type="button" class="rowdelbtn" aria-label="'+T('删除这行')+'" title="'+T('删除这行')+'">×</button></div></td>';
   const codeEl=tr.querySelector('.f-code'), nameEl=tr.querySelector('.f-name'), priceEl=tr.querySelector('.f-price');
   codeEl.value=it.item_code||''; nameEl.value=it.item_name||''; priceEl.value=(it.price===''||it.price===null||it.price===undefined)?'':Number(it.price).toFixed(2);
   if(it.manual){ tr.dataset.manual='1'; }
@@ -651,6 +677,7 @@ function createItemRow(it){
   if(!it.manual && it.discount_ref_conflict){ note.className='note2'; note.textContent=T('下面折扣行写的是 /{c}，和这件的代码不一样，请对照小票核对代码',{c:it.discount_ref_conflict}); }
   if(!it.manual && it.code_missing && !it.code_from_discount){ note.className='note2'; note.textContent=T('代码没认出来，请照小票补上'); }
   for(const f of (it.attached_fees||[])) createFeeRow(f);
+  syncNameTip(tr);
   return tr;
 }
 function _groupEnd(tr){
@@ -1103,6 +1130,7 @@ $('logoutRow').addEventListener('click',async()=>{ const C=await CloudP; await C
 $('goSettings').addEventListener('click',()=>openView('settings'));
 
 $('quickAddReceipt').addEventListener('click',()=>Shell.openSheet('addSheet'));
+$('quickCatalog').addEventListener('click',()=>{ const test=window.MiniCost&&MiniCost.testMode(); location.href='./catalog.html'+(test?'?test=1':''); });
 $('quickAddWish').addEventListener('click',()=>{
   const test=window.MiniCost&&MiniCost.testMode();
   location.href='./wishlist.html'+(test?'?test=1':'');

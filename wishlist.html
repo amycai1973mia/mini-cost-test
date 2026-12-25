@@ -7,6 +7,7 @@
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="parser.js"></script>
 <script src="preprocess.js"></script>
+<script src="costco-catalog.js"></script>
 <script src="mini-cost.js"></script>
 <style>
 input[type=file]{display:none}
@@ -29,6 +30,7 @@ button.addhist{all:unset;box-sizing:border-box;color:#0a7a42;font-weight:700;fon
 <section id="view-home" class="view">
   <div class="appbar"><h1 data-i18n>待购</h1><button type="button" class="txtbtn" id="goHistory" data-i18n>从买过的记录添加</button></div>
   <div class="cardx pad" id="ocrCard" style="display:none;margin-bottom:12px"><div id="ocrStatus" class="small"></div><div class="progress"><i></i></div></div>
+  <button type="button" class="btnx sec" id="goCatalog" style="width:100%;margin:0 0 10px">📚 <span data-i18n>查商品总库</span></button>
   <input class="searchbox" id="wSearch" type="search" data-i18n-ph placeholder="搜索商品、代码或日期" autocomplete="off">
   <div id="queryList"><div class="cardx"><div class="empty" data-i18n>读取中…</div></div></div>
   <button type="button" class="fab" id="fabWish">＋ <span data-i18n>添加待购</span></button>
@@ -112,6 +114,7 @@ document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click',(
 Shell.beforeLeave=leaveOk;
 Shell.onTab=(k)=>{ if(k!=='wishlist') return false; if(leaveOk()) show('home'); return true; };
 $('fabWish').addEventListener('click',()=>Shell.openSheet('addSheet'));
+$('goCatalog').addEventListener('click',()=>{ location.href='./catalog.html'+(inTestMode()?'?test=1':''); });
 
 // 手工录入
 $('goManual').addEventListener('click',()=>{ Shell.closeSheet('addSheet'); show('manual'); });

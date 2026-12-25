@@ -455,9 +455,10 @@
   let _catalogCache = null;
   let _catalogCacheKey = '';
   function catalogLoad() {
-    const key = catalogKey();
+    const fileLen = Array.isArray(window.COSTCO_CATALOG) ? window.COSTCO_CATALOG.length : 0;
+    const key = catalogKey() + ':' + fileLen;
     if (_catalogCache && _catalogCacheKey === key) return _catalogCache;
-    const saved = readJSON(key, null);
+    const saved = readJSON(catalogKey(), null);
     const map = {};
     const fileRows = Array.isArray(window.COSTCO_CATALOG) ? window.COSTCO_CATALOG : [];
     for (const row of fileRows) {
@@ -557,6 +558,50 @@
     prefix.sort(byCode); contain.sort(byCode); named.sort(byCode);
     return prefix.concat(contain, named).slice(0, Math.max(1, Math.min(8, limit || 8))).map(rec => ({ item_code: String(rec.item_code), name: String(rec.name || ''), barcode: String(rec.barcode || '') }));
   }
+
+  function catalogList() {
+    const map = catalogLoad();
+    const saved = readJSON(catalogKey(), null) || {};
+    const base = {};
+    const fileRows = Array.isArray(window.COSTCO_CATALOG) ? window.COSTCO_CATALOG : [];
+    for (const row of fileRows) if (row && row.item_code) base[String(row.item_code)] = 1;
+    for (const row of CATALOG_SEED) base[String(row.item_code)] = 1;
+    const out = [];
+    const seen = {};
+    for (const k of Object.keys(map)) {
+      if (k.indexOf('c:') !== 0 && k.indexOf('b:') !== 0) continue;
+      const rec = map[k];
+      if (!rec) continue;
+      const code = String(rec.item_code || '').trim();
+      const barcode = String(rec.barcode || '').trim();
+      const id = code ? 'c:' + code : (barcode ? 'b:' + barcode : '');
+      if (!id || seen[id]) continue;
+      seen[id] = 1;
+      const learned = !!(code && saved['c:' + code]) || !!(barcode && saved['b:' + barcode]);
+      const origin = (code && base[code]) ? 'catalog' : (learned ? 'receipt' : 'catalog');
+      out.push({ item_code: code, name: String(rec.name || ''), barcode: barcode, origin: origin });
+    }
+    out.sort((a, b) => String(a.item_code || a.barcode).localeCompare(String(b.item_code || b.barcode), undefined, { numeric: true }));
+    return out;
+  }
+  function catalogSearch(query) {
+    const all = catalogList();
+    const q = String(query || '').trim();
+    if (!q) return all;
+    const ql = q.toLowerCase();
+    const exact = [], prefix = [], contain = [], named = [], bars = [];
+    for (const rec of all) {
+      const code = String(rec.item_code || '');
+      const name = String(rec.name || '').toLowerCase();
+      const barcode = String(rec.barcode || '');
+      if (code === q) exact.push(rec);
+      else if (code.indexOf(q) === 0) prefix.push(rec);
+      else if (code.indexOf(q) > 0) contain.push(rec);
+      else if (barcode && barcode.indexOf(q) >= 0) bars.push(rec);
+      else if (name.indexOf(ql) >= 0) named.push(rec);
+    }
+    return exact.concat(prefix, contain, bars, named);
+  }
   async function catalogLookupCloud() { return null; }
 
   window.MiniCost = {
@@ -567,7 +612,7 @@
     testMode, setTestMode, testReceipts, testSales, currentClassification,
     addTestReceipt, deleteTestReceipt, clearTestReceipts,
     testWishAll, testWishAdd, testWishDelete,
-    masterCatalog: { lookup: catalogLookup, suggest: catalogSuggest, enrichItems: catalogEnrichItems, upsertFromReceipt: catalogUpsertFromReceipt, lookupCloud: catalogLookupCloud, size: function(){ const m=catalogLoad(); return Object.keys(m).filter(k=>k.indexOf('c:')===0).length; } },
+    masterCatalog: { lookup: catalogLookup, suggest: catalogSuggest, list: catalogList, search: catalogSearch, enrichItems: catalogEnrichItems, upsertFromReceipt: catalogUpsertFromReceipt, lookupCloud: catalogLookupCloud, size: function(){ const m=catalogLoad(); return Object.keys(m).filter(k=>k.indexOf('c:')===0).length; } },
     aiReceiptParser: { getConfig: aiGetConfig, saveConfig: aiSaveConfig, clearConfig: aiClearConfig, isReady: aiIsReady, status: aiStatus, parseReceiptImage: aiParseReceiptImage }
   };
 })();

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mini Cost · 商品总库</title>
+<script src="i18n.js"></script>
+<script src="app-shell.js"></script>
+<link rel="stylesheet" href="app-shell.css">
+<script src="costco-catalog.js"></script>
+<script src="mini-cost.js"></script>
+<style>
+.catsearch{display:flex;gap:8px;align-items:center;margin:8px 0}
+.catsearch input{flex:1;min-width:0}
+.catsearch button{flex:0 0 auto;width:auto;margin:0;padding:10px 12px;font-size:15px}
+#catCount{font-size:15px;color:#333;margin:4px 0 8px}
+.catrow{padding:12px 4px;border-bottom:1px solid #e6e9ee}
+.catrow .code{font-weight:800;font-size:18px}
+.catrow .name{font-size:16px;margin-top:2px;word-break:break-word}
+.catrow .src{display:inline-block;margin-top:4px;font-size:13px;color:#005daa;background:#eef4fb;border-radius:8px;padding:2px 8px}
+.catrow .acts{display:flex;gap:8px;margin-top:8px}
+.catrow .acts button{flex:1;margin:0;font-size:15px;padding:8px}
+#catMore{width:100%;margin:12px 0 80px}
+</style>
+</head><body class="shell"><main style="padding:12px 16px 96px">
+<div class="appbar"><button type="button" class="back" id="catBack" aria-label="‹">‹</button><h1 data-i18n>商品总库</h1></div>
+<div class="catsearch">
+  <input class="field" id="catQuery" type="search" autocomplete="off" data-i18n-ph placeholder="搜货号、名称或条形码">
+  <button type="button" class="btnx sec" id="catClear" data-i18n>清空</button>
+</div>
+<div id="catCount"></div>
+<div id="catList"></div>
+<button type="button" class="btnx sec" id="catMore" data-i18n hidden>加载更多</button>
+</main>
+<script>
+const T=(k,v)=>I18N.T(k,v);
+const PAGE=50;
+let shown=PAGE;
+let rows=[];
+function esc(s){ return Shell.esc(String(s??'')); }
+function originLabel(o){ return o==='receipt' ? T('我的小票') : T('总库'); }
+function render(){
+  const total=MiniCost.masterCatalog.list().length;
+  const q=document.getElementById('catQuery').value.trim();
+  rows=MiniCost.masterCatalog.search(q);
+  document.getElementById('catCount').textContent=q ? T('找到 {n} 项 · 共 {t} 项',{n:rows.length,t:total}) : T('共 {t} 项',{t:total});
+  const slice=rows.slice(0, shown);
+  document.getElementById('catList').innerHTML=slice.map((r,i)=>'<div class="catrow" data-i="'+i+'"><div class="code">'+esc(r.item_code||r.barcode||'')+'</div><div class="name">'+esc(r.name||'')+'</div><span class="src">'+esc(originLabel(r.origin))+'</span><div class="acts"><button type="button" class="btnx sec cat-copy" data-i18n>复制货号</button><button type="button" class="btnx pri cat-wish" data-i18n>加入待购</button></div></div>').join('') || '<div class="empty">'+esc(T('没有找到'))+'</div>';
+  document.getElementById('catMore').hidden=shown>=rows.length;
+  if(window.I18N&&I18N.apply) I18N.apply(document.getElementById('catList'));
+  document.getElementById('catList').querySelectorAll('.catrow').forEach(el=>{
+    const rec=slice[+el.dataset.i];
+    el.querySelector('.cat-copy').addEventListener('click',async()=>{
+      const text=rec.item_code||rec.barcode||'';
+      try{ await navigator.clipboard.writeText(text); }catch(e){
+        const ta=document.createElement('textarea'); ta.value=text; document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); }catch(_){} ta.remove();
+      }
+      Shell.toast(T('已复制'));
+    });
+    el.querySelector('.cat-wish').addEventListener('click',async()=>{
+      const recIn={item_code:rec.item_code||'', item_name:rec.name||'', price:'', source:'catalog', created_at:new Date().toISOString()};
+      let res;
+      if(MiniCost.testMode()) res=MiniCost.testWishAdd(recIn);
+      else { const C=await import('./firebase-app.js').then(()=>window.Cloud); res=await C.wishAdd(recIn); }
+      Shell.toast(res==='dup' ? T('已经在待购里') : T('已加入待购'));
+    });
+  });
+}
+document.getElementById('catQuery').addEventListener('input',()=>{ shown=PAGE; render(); });
+document.getElementById('catClear').addEventListener('click',()=>{ document.getElementById('catQuery').value=''; shown=PAGE; render(); document.getElementById('catQuery').focus(); });
+document.getElementById('catMore').addEventListener('click',()=>{ shown+=PAGE; render(); });
+document.getElementById('catBack').addEventListener('click',()=>{ location.href='./index.html'+(MiniCost.testMode()?'?test=1':''); });
+Shell.tabbar('adjust');
+render();
+</script>
+</body></html>

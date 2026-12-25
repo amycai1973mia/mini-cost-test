@@ -4,6 +4,19 @@
 // 跟随系统时，系统语言是 zh 开头就用中文，其他情况用英文。
 (function(){
 const EN = {
+"商品总库":"Catalog",
+"查商品总库":"Search catalog",
+"搜货号、名称或条形码":"Search item number, name, or barcode",
+"清空":"Clear",
+"共 {t} 项":"{t} items",
+"找到 {n} 项 · 共 {t} 项":"{n} found · {t} items",
+"总库":"Catalog",
+"我的小票":"My receipts",
+"复制货号":"Copy item number",
+"已复制":"Copied",
+"已加入待购":"Added to wishlist",
+"已经在待购里":"Already on the wishlist",
+"加载更多":"Load more",
 "✓ 与小票总额相符，核对通过":"✓ Matches the receipt total. Check passed.",
 "请重点核对货号 / 项目号码。商品名称如果识别错了，可以略过，不影响保存。":"Check the item number first. If the product name was recognized incorrectly, you can skip it. Saving is not blocked.",
 "本地总表：{n}":"Local catalog: {n}",
