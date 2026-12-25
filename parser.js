@@ -165,6 +165,12 @@ function parseReceipt(inputLines){
   if(total===null && subtotal!==null){
     for(const l of lines){ const up=l.text.toUpperCase(); if(!/\bTOTAL\b/.test(up)||up.includes('NUMBER')||up.includes('TAX')) continue; const m=l.text.match(/(\d{4,6})\s*$/); if(m){ const cand=parseInt(m[1])/100; if(cand>subtotal && cand<subtotal*1.3){ total=cand; totalConf=0.5; break; } } }
   }
+  // 小计 + 税 是总计的硬校核。黑底 TOTAL 漏认时，TAX 或 TOTAL TAX 不能被当成总计。
+  if(subtotal!==null && tax!==null && Number(subtotal)>0 && Number(tax)>=0){
+    const expected=+(Number(subtotal)+Number(tax)).toFixed(2);
+    const bad=total===null || Math.abs(Number(total)-Number(tax))<0.005 || Number(total)+0.005<Number(subtotal) || Math.abs(Number(total)-expected)>0.01;
+    if(bad){ total=expected; totalConf=Math.max(totalConf,0.8); totalCalculated=true; }
+  }
   // 总计金额在 AMOUNT/MasterCard 等多行重复出现时互相印证, 提高数字置信 (不改值)
   if(total!==null){ let hits=0; for(const l of lines){ if(_price(l.text)===total) hits++; } if(hits>=2) totalConf=Math.max(totalConf,0.9); }
   let expected=null; const cntVotes={};
@@ -184,6 +190,21 @@ function parseReceipt(inputLines){
   if(ze===lines.length){ for(let i=Math.max(0,zs+1);i<lines.length;i++){ const n=mark(lines[i].text); if((n.includes('OFPRESCANNED')&&!n.includes('START'))||n.includes('NUMBEROF')||/SUBTOTA/.test(n)){ ze=i; break; } } }
   let itemLines = zs>=0? lines.slice(zs+1,ze) : lines.slice(0,ze);
   if(!itemLines.length) itemLines=lines;
+  // 抬头：Member 行及以上、地址、门店号、会员号不能当货号
+  {
+    const memberAt=itemLines.findIndex(l=>/MEMBER/i.test(l.text));
+    if(memberAt>=0) itemLines=itemLines.slice(memberAt+1);
+    const headerLike=(t)=>{
+      const up=String(t||'').toUpperCase();
+      if(/MEMBER|COSTCO|WHOLESALE|SELF[-\s]?CHECKOUT|\bVOID\b/.test(up)) return true;
+      if(/#\s*\d{3}\b/.test(t) && !/\d+\.\d{2}/.test(t)) return true;
+      if(/\b\d{2,6}\s+(?:\d{1,3}(?:ST|ND|RD|TH)?\s+)?(?:AVE|ST|RD|BLVD|HWY|DR|WAY)\b/i.test(t)) return true;
+      if(/\b[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\s*\d[ABCEGHJ-NPRSTV-Z]\d\b/i.test(t)) return true;
+      if(/\b\d{9,}\b/.test(t) && !/\d+\.\d{2}/.test(t)) return true;
+      return false;
+    };
+    itemLines=itemLines.filter((l,idx)=>!(idx<14 && headerLike(l.text)));
+  }
   const items=[]; const skipWords=['TOTAL','SUBTOTAL','TAX','AMOUNT','CHANGE','MASTERCARD','REFERENCE','AUTH','INVOICE','MEMBER'];
   let pending=null;
   // 费用挂靠：lastProduct=最近一件正价商品；费用在它之前出现时先攒着，挂到下一件并注明位置不确定

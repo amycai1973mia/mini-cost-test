@@ -157,6 +157,11 @@ table.items input.field.itemfield{font-size:14px;padding:4px 5px;min-height:32px
 .line-name{padding-right:4px}
 table.items tr.discrow, table.items tr.feerow{margin-top:2px;padding:4px 0 4px;border-bottom:1px solid #f0d0d0}
 .discrow .rowdelbtn,.feerow .rowdelbtn{width:40px;height:36px;min-width:36px;min-height:36px}
+
+.subtotalbar.sb-bad{background:#fdecec;border-color:#dc2626;color:#dc2626}
+.subtotalbar.sb-bad .sb-main,.subtotalbar.sb-bad .sb-cmp{color:#dc2626}
+#saveBtn.save-pass{background:#137333!important;color:#fff!important}
+#saveBtn.save-mismatch{background:#6b7280!important;color:#fff!important}
 </style>
 </head>
 <body class="shell">
@@ -734,6 +739,8 @@ function render(r,raw){
   if($('donePanel')) $('donePanel').style.display='none';
   _amountWarnArmed=false;
   setNum('tax',(r.tax!==null&&r.tax!==undefined)?Number(r.tax).toFixed(2):'', (r.tax!==null&&r.tax!==undefined)?(r.tax_confidence??0.99):0.3);
+  { const sub=numVal('subtotal'), tax=numVal('tax'), tot=numVal('total'); if(sub!==null&&tax!==null&&sub>0&&tax>=0){ const expect=Math.round((sub+tax)*100)/100; if(tot===null||Math.abs(tot-tax)<=0.01||tot+0.005<sub||Math.abs(tot-expect)>0.01) $('total').value=expect.toFixed(2); } _totalFollowsSum=true; }
+
   if(!r.items.length) tb.innerHTML='<tr><td colspan="4" class="warn">'+T('一件商品都没认出来 ⚠ 请拍正、拍清楚再试，或点下面「＋ 加一行商品」手填')+'</td></tr>';
   for(const it of r.items) createItemRow(it);
   // 没认出属于哪件的费用不丢：排在最后并注明（正常情况费用都跟在所属商品下面）
@@ -772,6 +779,23 @@ function refreshDiscountCheck(){
     el.className='big '+(ok?'ok':'bad');
   } else { el.textContent=n? T('折扣核对：共 {n} 条折扣（红字），合计 ${s}（小票底部 TOTAL DISCOUNT(S) 没认出来，请自己对一下）',{n,s:sum.toFixed(2)}) : ''; el.className='big'; }
 }
+
+let _totalFollowsSum=true;
+function syncTotalFromSubtotalTax(editedId){
+  const sub=numVal('subtotal'), tax=numVal('tax'), tot=numVal('total');
+  if(editedId==='total'){
+    const expect=(sub!==null&&tax!==null)?Math.round((sub+tax)*100)/100:null;
+    _totalFollowsSum = tot===null || (expect!==null && Math.abs(tot-expect)<=0.01);
+    return;
+  }
+  if(sub===null || tax===null) return;
+  const expect=Math.round((sub+tax)*100)/100;
+  const totalLooksLikeTax = tot!==null && Math.abs(tot-tax)<=0.01 && Math.abs(tot-expect)>0.01;
+  if(_totalFollowsSum || tot===null || totalLooksLikeTax){
+    $('total').value=expect.toFixed(2);
+    _totalFollowsSum=true;
+  }
+}
 function updateSubtotalBar(sm,ac){
   const bar=$('subtotalBar'); if(!bar) return;
   const taxTxt=(sm.tax===null||sm.tax===undefined)?T('税还没认出/没填'):T('税 ${t}',{t:Number(sm.tax).toFixed(2)});
@@ -794,10 +818,21 @@ function updateSubtotalBar(sm,ac){
     cmp=T('✓ 与小票总额相符，核对通过');
     warn=false;
   }
+  if(!passed){
+    const why=(receiptTotal===null)?T('总计还没填，金额未对齐'):(receiptTotal<=0?T('总计无效，金额未对齐'):T('金额未对齐，差额 ${d}',{d:Math.abs(calcTotal-(receiptTotal||0)).toFixed(2)}));
+    cmp=why+'。'+cmp;
+  }
   $('sbCompare').textContent=cmp;
   bar.classList.toggle('sb-ok', !!passed);
-  bar.classList.toggle('sb-warn', !!warn && !passed);
+  bar.classList.toggle('sb-bad', !passed);
+  bar.classList.toggle('sb-warn', false);
   bar.dataset.match=passed?'pass':'diff';
+  const sb=$('saveBtn');
+  if(sb && !sb.disabled){
+    sb.classList.toggle('save-pass', !!passed);
+    sb.classList.toggle('save-mismatch', !passed);
+    sb.textContent=passed?T('✓ 核对通过 · 确认入库'):T('金额未对齐 · 仍要入库');
+  }
 }
 function refreshAmountAfterRowEdit(){
   refreshDiscountCheck();
@@ -932,7 +967,7 @@ function renderDetail(){
   box.querySelectorAll('.item.hl').forEach(el=>el.addEventListener('click',()=>{ const it=items[+el.dataset.idx]; const a=adj.find(x=>String(x.item_code||'')===String(it.item_code||'')); if(a) openAdjDetail(a.id); }));
   $('detailDelete').addEventListener('click',async()=>{ if(confirm(T('确定删除这张小票吗？删了就找不回来。'))){ await idbDelete(rec.id); Shell.toast(T('已删除')); go('receipts'); } });
 }
-document.addEventListener('input',e=>{ if(e.target.closest&&e.target.closest('#result')){ _amountWarnArmed=false; const sb=$('saveBtn'); if(sb&&!sb.disabled) sb.textContent=T('确认入库'); if(sb&&sb.disabled){ sb.disabled=false; sb.textContent=T('确认入库'); $('saveMsg').style.display='none'; const dp=$('donePanel'); if(dp) dp.style.display='none'; } if(['subtotal','tax','total'].includes(e.target.id)) refreshAmountAfterRowEdit(); } });
+document.addEventListener('input',e=>{ if(e.target.closest&&e.target.closest('#result')){ _amountWarnArmed=false; const sb=$('saveBtn'); if(sb&&!sb.disabled) sb.textContent=T('确认入库'); if(sb&&sb.disabled){ sb.disabled=false; sb.textContent=T('确认入库'); $('saveMsg').style.display='none'; const dp=$('donePanel'); if(dp) dp.style.display='none'; } if(['subtotal','tax','total'].includes(e.target.id)){ syncTotalFromSubtotalTax(e.target.id); } refreshAmountAfterRowEdit(); } });
 const _ub=$('undoDel'); if(_ub) _ub.addEventListener('click',()=>{
   if(!_lastDeleted) return;
   const tb=$('items'); const ref=(_lastDeleted.after&&_lastDeleted.after.parentNode===tb)?_lastDeleted.after:null;

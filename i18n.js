@@ -4,6 +4,11 @@
 // 跟随系统时，系统语言是 zh 开头就用中文，其他情况用英文。
 (function(){
 const EN = {
+"✓ 核对通过 · 确认入库":"✓ Check passed · Save receipt",
+"金额未对齐 · 仍要入库":"Amounts do not match · Save anyway",
+"总计还没填，金额未对齐":"Total is missing, amounts do not match",
+"总计无效，金额未对齐":"Total is invalid, amounts do not match",
+"金额未对齐，差额 ${d}":"Amounts do not match, difference ${d}",
 "商品总库":"Catalog",
 "查商品总库":"Search catalog",
 "搜货号、名称或条形码":"Search item number, name, or barcode",
