@@ -108,6 +108,35 @@ body.shell .addbtn{font-size:16px!important;padding:12px}
 body.shell #donePanel{border-width:2px}
 body.shell #photoConfirm,body.shell #askMore{border-width:2px}
 
+
+/* 核对页三行排版：代码 / 金额错位半行 / 名称全宽 */
+table.items thead{display:none}
+table.items, table.items tbody, table.items tr, table.items td{display:block;width:100%}
+table.items td{overflow:visible;border-bottom:0;padding:0}
+table.items tr.itemrow{border:1px solid #ddd;border-radius:12px;background:#fff;margin:8px 0;padding:8px 8px 6px}
+table.items tr.discrow, table.items tr.feerow{margin:0 0 8px;padding:4px 8px 6px;background:#fff8f8;border-radius:10px}
+.item-line{display:flex;align-items:center;gap:8px;margin:4px 0}
+.item-line .lbl{flex:0 0 auto;font-size:15px;font-weight:700;color:#333;white-space:nowrap}
+.item-line .f-code{flex:1;min-width:0}
+.line-price{margin-left:40%;}
+.line-price .f-price{flex:1;min-width:0}
+.line-name{display:block}
+.line-name .lbl{display:block;margin-bottom:2px}
+.line-name .f-name{width:100%;box-sizing:border-box}
+.line-name .noteTxt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.code-wrap{position:relative;flex:1;min-width:0}
+.code-wrap .f-code{width:100%;box-sizing:border-box}
+.catalog-suggest{position:absolute;left:0;right:0;top:100%;z-index:40;background:#fff;border:1px solid #005daa;border-radius:8px;box-shadow:0 4px 12px #0002;max-height:240px;overflow:auto}
+.catalog-suggest button{display:block;width:100%;text-align:left;background:#fff;color:#111;border:0;border-bottom:1px solid #eee;border-radius:0;padding:8px 10px;font-size:15px;margin:0}
+.sub-line{display:flex;align-items:center;gap:8px}
+.sub-line .disc-label,.sub-line .fee-label{flex:1;min-width:0}
+.sub-line .f-discount,.sub-line .f-fee-amount{width:96px;flex:0 0 96px}
+.sub-line .f-fee-name{flex:1;min-width:0}
+.subtotalbar{position:static;overflow:visible;white-space:normal;word-break:break-word}
+.subtotalbar .sb-main,.subtotalbar .sb-cmp{white-space:normal;overflow:visible;word-break:break-word}
+.subtotalbar.sb-ok{background:#e6f4ea;border-color:#137333;color:#137333}
+.subtotalbar.sb-ok .sb-main,.subtotalbar.sb-ok .sb-cmp{color:#137333}
+body.shell .subtotalbar{position:static;bottom:auto}
 </style>
 </head>
 <body class="shell">
@@ -189,7 +218,7 @@ body.shell #photoConfirm,body.shell #askMore{border-width:2px}
   </table>
   <h2 class="h2x" data-i18n>商品</h2>
   <p class="small" id="codeFirstHint" data-i18n>请重点核对货号 / 项目号码。商品名称如果识别错了，可以略过，不影响保存。</p>
-  <table class="items"><colgroup><col style="width:25%"><col style="width:43%"><col style="width:23%"><col style="width:9%"></colgroup><thead><tr><th data-i18n>代码</th><th data-i18n>名称</th><th data-i18n>金额 $</th><th></th></tr></thead><tbody id="items"></tbody></table>
+  <table class="items"><tbody id="items"></tbody></table>
   <div id="undoBox"><button type="button" id="undoDel" data-i18n>↩ 恢复刚删的一行</button></div>
   <button type="button" id="addItemBtn" class="addbtn" data-i18n>＋ 加一行商品</button>
   <button type="button" id="addFeeBtn" class="addbtn" data-i18n>＋ 加一行费用（环保费 / 押金）</button>
@@ -523,6 +552,39 @@ function collectReceipt(){
 
 let _amountWarnArmed=false;
 
+
+function hideCatalogSuggest(tr){
+  const box=tr && tr.querySelector('.catalog-suggest');
+  if(box){ box.hidden=true; box.innerHTML=''; }
+}
+function showCatalogSuggest(tr){
+  if(!tr||!window.MiniCost||!MiniCost.masterCatalog||!MiniCost.masterCatalog.suggest) return;
+  const codeEl=tr.querySelector('.f-code');
+  const box=tr.querySelector('.catalog-suggest');
+  if(!codeEl||!box) return;
+  const q=codeEl.value.trim();
+  const hits=q? MiniCost.masterCatalog.suggest(q, 8) : [];
+  box.innerHTML='';
+  if(!hits.length){ box.hidden=true; return; }
+  for(const hit of hits){
+    const b=document.createElement('button');
+    b.type='button';
+    b.className='catalog-option';
+    b.dataset.code=hit.item_code;
+    b.textContent=hit.item_code+' · '+hit.name;
+    b.addEventListener('mousedown', ev=>ev.preventDefault());
+    b.addEventListener('click', ()=>{
+      codeEl.value=hit.item_code;
+      const nameEl=tr.querySelector('.f-name');
+      if(nameEl){ nameEl.value=hit.name; }
+      applyCatalogToRow(tr);
+      hideCatalogSuggest(tr);
+      refreshCountAfterRowEdit();
+    });
+    box.appendChild(b);
+  }
+  box.hidden=false;
+}
 function applyCatalogToRow(tr){
   if(!tr||!window.MiniCost||!MiniCost.masterCatalog) return;
   const codeEl=tr.querySelector('.f-code'), nameEl=tr.querySelector('.f-name');
@@ -545,7 +607,7 @@ function applyCatalogToRow(tr){
 function createItemRow(it){
   const tb=$('items');
   const tr=document.createElement('tr'); tr.className='itemrow'+(it.manual?' manualrow':'');
-  tr.innerHTML='<td><input class="field itemfield f-code" inputmode="numeric" type="text" autocomplete="off" aria-label="'+T('商品代码')+'"></td><td><input class="field itemfield f-name" type="text" autocomplete="off" aria-label="'+T('商品名称')+'"><div class="noteTxt"></div></td><td><input class="field itemfield f-price" inputmode="decimal" type="text" autocomplete="off" aria-label="'+T('商品价格')+'" placeholder="'+T('没认出来')+'"></td><td style="text-align:center"><button type="button" class="rowdelbtn" aria-label="'+T('删除这行')+'" title="'+T('删除这行')+'">✕</button></td>';
+  tr.innerHTML='<td colspan="4"><div class="item-line line-code"><span class="lbl">'+T('代码')+'</span><div class="code-wrap"><input class="field itemfield f-code" inputmode="numeric" type="text" autocomplete="off" aria-label="'+T('商品代码')+'"><div class="catalog-suggest" hidden></div></div><button type="button" class="rowdelbtn" aria-label="'+T('删除这行')+'" title="'+T('删除这行')+'">×</button></div><div class="item-line line-price"><span class="lbl">'+T('金额 $')+'</span><input class="field itemfield f-price" inputmode="decimal" type="text" autocomplete="off" aria-label="'+T('商品价格')+'" placeholder="'+T('没认出来')+'"></div><div class="item-line line-name"><span class="lbl">'+T('名称')+'</span><input class="field itemfield f-name" type="text" autocomplete="off" aria-label="'+T('商品名称')+'"><div class="noteTxt"></div></div></td>';
   const codeEl=tr.querySelector('.f-code'), nameEl=tr.querySelector('.f-name'), priceEl=tr.querySelector('.f-price');
   codeEl.value=it.item_code||''; nameEl.value=it.item_name||''; priceEl.value=(it.price===''||it.price===null||it.price===undefined)?'':Number(it.price).toFixed(2);
   if(it.manual){ tr.dataset.manual='1'; }
@@ -565,7 +627,9 @@ function createItemRow(it){
     refreshCountAfterRowEdit();
   });
   tr.querySelectorAll('input').forEach(el=>el.addEventListener('input',()=>refreshCountAfterRowEdit()));
-  codeEl.addEventListener('input',()=>applyCatalogToRow(tr));
+  codeEl.addEventListener('input',()=>{ applyCatalogToRow(tr); showCatalogSuggest(tr); });
+  codeEl.addEventListener('focus',()=>showCatalogSuggest(tr));
+  codeEl.addEventListener('blur',()=>setTimeout(()=>hideCatalogSuggest(tr), 180));
   tb.appendChild(tr);
   applyCatalogToRow(tr);
   // 每一条折扣单独一行红字（一件商品可能有两条折扣）；旧记录只有 discount 合计时显示一行
@@ -574,7 +638,7 @@ function createItemRow(it){
     : ((it.discount!==''&&it.discount!==undefined&&it.discount!==null)? [{code:it.discount_code||'',ref:it.discount_for||'',amount:-Math.abs(Number(it.discount)||0)}] : []);
   for(const dd of _discList){
     const d=document.createElement('tr'); d.className='itemrow-discount discrow';
-    d.innerHTML='<td></td><td class="disc-label">↳ '+T('折扣')+'<span class="dcode"></span></td><td><input class="field f-discount" inputmode="decimal" type="text" autocomplete="off" aria-label="'+T('折扣金额')+'"></td><td style="text-align:center"><button type="button" class="rowdelbtn" aria-label="'+T('删除这行')+'" title="'+T('删除这行')+'">✕</button></td>';
+    d.innerHTML='<td colspan="4"><div class="sub-line"><span class="disc-label">↳ '+T('折扣')+'<span class="dcode"></span></span><input class="field f-discount" inputmode="decimal" type="text" autocomplete="off" aria-label="'+T('折扣金额')+'"><button type="button" class="rowdelbtn" aria-label="'+T('删除这行')+'" title="'+T('删除这行')+'">×</button></div></td>';
     const codeTxt=[dd.code, dd.ref?('/'+dd.ref):''].filter(Boolean).join(' ');
     d.querySelector('.dcode').textContent=codeTxt;
     d.dataset.code=dd.code; d.dataset.ref=dd.ref;
@@ -599,7 +663,7 @@ function createFeeRow(f,insertAfterNode){
   const tr=document.createElement('tr'); tr.className='itemrow-fee feerow'+(f.manual?' fee-manual':'');
   if(f.manual) tr.dataset.manual='1';
   if(f.orphan_at_part_start || f.position_note) tr.dataset.note='1';
-  tr.innerHTML='<td></td><td><span class="fee-label">↳ '+T('环保费/押金')+'</span> <input class="field f-fee-name" type="text" autocomplete="off" aria-label="'+T('费用名称')+'" placeholder="ENVIRO FEE / DEPOSIT"><div class="noteTxt"></div></td><td><input class="field f-fee-amount" inputmode="decimal" type="text" autocomplete="off" aria-label="'+T('费用金额')+'" placeholder="'+T('例如 0.07')+'"></td><td style="text-align:center"><button type="button" class="rowdelbtn" aria-label="'+T('删除这行')+'" title="'+T('删除这行')+'">✕</button></td>';
+  tr.innerHTML='<td colspan="4"><div class="sub-line"><span class="fee-label">↳ '+T('环保费/押金')+'</span><input class="field f-fee-name" type="text" autocomplete="off" aria-label="'+T('费用名称')+'" placeholder="ENVIRO FEE / DEPOSIT"><input class="field f-fee-amount" inputmode="decimal" type="text" autocomplete="off" aria-label="'+T('费用金额')+'" placeholder="'+T('例如 0.07')+'"><button type="button" class="rowdelbtn" aria-label="'+T('删除这行')+'" title="'+T('删除这行')+'">×</button></div><div class="noteTxt"></div></td>';
   tr.querySelector('.f-fee-name').value=f.fee_name||f.item_name||'';
   const amt=(f.amount===''||f.amount===null||f.amount===undefined)?(f.price===''||f.price===null||f.price===undefined?'':f.price):f.amount;
   tr.querySelector('.f-fee-amount').value=(amt===''?'':Number(amt).toFixed(2));
@@ -697,8 +761,16 @@ function updateSubtotalBar(sm,ac){
   } else {
     cmp=T('小票上的小计/总计没认出来，没法自动对比；请看上面「总计 $」那一栏跟小票对一下。');
   }
+  const receiptTotal=(sm.total===null||sm.total===undefined)?null:Number(sm.total);
+  const passed=receiptTotal!==null && receiptTotal>0 && calcTotal>0 && Math.abs(calcTotal-receiptTotal)<=0.01;
+  if(passed){
+    cmp=T('✓ 与小票总额相符，核对通过');
+    warn=false;
+  }
   $('sbCompare').textContent=cmp;
-  bar.classList.toggle('sb-warn', !!warn);
+  bar.classList.toggle('sb-ok', !!passed);
+  bar.classList.toggle('sb-warn', !!warn && !passed);
+  bar.dataset.match=passed?'pass':'diff';
 }
 function refreshAmountAfterRowEdit(){
   refreshDiscountCheck();

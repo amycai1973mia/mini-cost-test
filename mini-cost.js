@@ -530,6 +530,33 @@
     catalogSave(map);
     return map;
   }
+
+  function catalogSuggest(query, limit) {
+    const q = String(query || '').trim();
+    if (!q) return [];
+    const map = catalogLoad();
+    const rows = [];
+    const seen = {};
+    for (const k of Object.keys(map)) {
+      if (k.indexOf('c:') !== 0) continue;
+      const rec = map[k];
+      if (!rec || !rec.item_code || seen[rec.item_code]) continue;
+      seen[rec.item_code] = 1;
+      rows.push(rec);
+    }
+    const ql = q.toLowerCase();
+    const prefix = [], contain = [], named = [];
+    for (const rec of rows) {
+      const code = String(rec.item_code);
+      const name = String(rec.name || '');
+      if (code.indexOf(q) === 0) prefix.push(rec);
+      else if (code.indexOf(q) > 0) contain.push(rec);
+      else if (name.toLowerCase().indexOf(ql) >= 0) named.push(rec);
+    }
+    const byCode = (a, b) => String(a.item_code).localeCompare(String(b.item_code), undefined, { numeric: true });
+    prefix.sort(byCode); contain.sort(byCode); named.sort(byCode);
+    return prefix.concat(contain, named).slice(0, Math.max(1, Math.min(8, limit || 8))).map(rec => ({ item_code: String(rec.item_code), name: String(rec.name || ''), barcode: String(rec.barcode || '') }));
+  }
   async function catalogLookupCloud() { return null; }
 
   window.MiniCost = {
@@ -540,7 +567,7 @@
     testMode, setTestMode, testReceipts, testSales, currentClassification,
     addTestReceipt, deleteTestReceipt, clearTestReceipts,
     testWishAll, testWishAdd, testWishDelete,
-    masterCatalog: { lookup: catalogLookup, enrichItems: catalogEnrichItems, upsertFromReceipt: catalogUpsertFromReceipt, lookupCloud: catalogLookupCloud, size: function(){ const m=catalogLoad(); return Object.keys(m).filter(k=>k.indexOf('c:')===0).length; } },
+    masterCatalog: { lookup: catalogLookup, suggest: catalogSuggest, enrichItems: catalogEnrichItems, upsertFromReceipt: catalogUpsertFromReceipt, lookupCloud: catalogLookupCloud, size: function(){ const m=catalogLoad(); return Object.keys(m).filter(k=>k.indexOf('c:')===0).length; } },
     aiReceiptParser: { getConfig: aiGetConfig, saveConfig: aiSaveConfig, clearConfig: aiClearConfig, isReady: aiIsReady, status: aiStatus, parseReceiptImage: aiParseReceiptImage }
   };
 })();
