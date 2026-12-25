@@ -162,6 +162,13 @@ table.items tr.discrow, table.items tr.feerow{margin-top:2px;padding:4px 0 4px;b
 .subtotalbar.sb-bad .sb-main,.subtotalbar.sb-bad .sb-cmp{color:#dc2626}
 #saveBtn.save-pass{background:#137333!important;color:#fff!important}
 #saveBtn.save-mismatch{background:#6b7280!important;color:#fff!important}
+
+#subtotal[readonly],#calcTotal[readonly]{background:#f3f4f6;color:#374151}
+tr.itemrow.row-selected{background:#e8f3ff!important;outline:2px solid #7eb6ea;outline-offset:-2px}
+tr.inlinebar td{padding:4px 2px 6px;background:#f4f9ff}
+.inline-actions{display:flex;gap:6px;align-items:center}
+.inline-actions button{flex:1;min-height:36px;border:1px solid #9ec3e6;background:#fff;color:#005daa;border-radius:10px;font-size:13px;font-weight:700;padding:4px 4px}
+.inline-actions .inline-close{flex:0 0 36px;color:#5b6570;border-color:#d0d7de}
 </style>
 </head>
 <body class="shell">
@@ -254,7 +261,7 @@ table.items tr.discrow, table.items tr.feerow{margin-top:2px;padding:4px 0 4px;b
     <tr><th data-i18n>明细小计 $</th><td><input class="field" id="subtotal" inputmode="decimal" type="text" autocomplete="off" readonly></td></tr>
     <tr><th data-i18n>税 $</th><td><input class="field" id="tax" inputmode="decimal" type="text" autocomplete="off" data-i18n-ph placeholder="例如 2.88"></td></tr>
     <tr><th data-i18n>算出总计 $</th><td><input class="field" id="calcTotal" inputmode="decimal" type="text" autocomplete="off" readonly></td></tr>
-    <tr><th data-i18n>小票票面总计 $</th><td><input class="field" id="total" inputmode="decimal" type="text" autocomplete="off" data-i18n-ph placeholder="对照小票 TOTAL 填写"></td></tr>
+    <tr><th data-i18n>票面总计 $</th><td><input class="field" id="total" inputmode="decimal" type="text" autocomplete="off" data-i18n-ph placeholder="对照小票 TOTAL 填写"></td></tr>
   </table>
   <div id="subtotalBar" class="subtotalbar" aria-live="polite">
     <div class="sb-main" id="sbMain"></div>
@@ -844,6 +851,7 @@ function refreshAmountAfterRowEdit(){
   return null;
 }
 function refreshCountAfterRowEdit(){
+  if(_selectedItem && !_selectedItem.isConnected){ _selectedItem=null; removeInlineBar(); syncBottomInsertLabels(); }
   refreshAmountAfterRowEdit();
   const n=document.querySelectorAll('#items tr.itemrow').length;
   const ci=$('countInput'); if(ci) ci.value=n;
@@ -963,8 +971,121 @@ const _ub=$('undoDel'); if(_ub) _ub.addEventListener('click',()=>{
   _lastDeleted=null; const ub=$('undoBox'); if(ub) ub.style.display='none';
   refreshCountAfterRowEdit();
 });
-$('addItemBtn').addEventListener('click',()=>{ const tr=createItemRow({item_code:'',item_name:'',price:'',discount:'',manual:true}); refreshCountAfterRowEdit(); const c=tr&&tr.querySelector('.f-code'); if(c) c.focus(); });
-$('addFeeBtn').addEventListener('click',()=>{ const rows=[...document.querySelectorAll('#items tr.itemrow')]; const lastItem=rows[rows.length-1]; const anchor=lastItem?_groupEnd(lastItem):null; const tr=createFeeRow({fee_name:'',amount:'',manual:true},anchor); refreshCountAfterRowEdit(); const c=tr&&tr.querySelector('.f-fee-name'); if(c) c.focus(); });
+
+let _selectedItem=null;
+function selectedCodeLabel(tr){
+  const code=(tr&&tr.querySelector('.f-code')&&tr.querySelector('.f-code').value.trim())||'';
+  return code || ((tr&&tr.querySelector('.f-name')&&tr.querySelector('.f-name').value.trim())||'');
+}
+function groupEndNoBar(tr){
+  let end=tr, nx=tr.nextElementSibling;
+  while(nx && (nx.classList.contains('discrow')||nx.classList.contains('feerow'))){ end=nx; nx=nx.nextElementSibling; }
+  return end;
+}
+function removeInlineBar(){ document.querySelectorAll('#items tr.inlinebar').forEach(el=>el.remove()); }
+function syncBottomInsertLabels(){
+  const itemBtn=$('addItemBtn'), feeBtn=$('addFeeBtn');
+  if(!itemBtn||!feeBtn) return;
+  if(_selectedItem && _selectedItem.isConnected){
+    const code=selectedCodeLabel(_selectedItem);
+    itemBtn.textContent=T('+ 在 {c} 下方加一行商品',{c:code});
+    feeBtn.textContent=T('+ 给 {c} 加一行费用（环保费 / 押金）',{c:code});
+  } else {
+    itemBtn.textContent=T('＋ 加一行商品');
+    feeBtn.textContent=T('＋ 加一行费用（环保费 / 押金）');
+  }
+}
+function clearItemSelection(){
+  if(_selectedItem) _selectedItem.classList.remove('row-selected');
+  _selectedItem=null;
+  removeInlineBar();
+  syncBottomInsertLabels();
+}
+function placeInlineBar(){
+  removeInlineBar();
+  if(!_selectedItem || !_selectedItem.isConnected) return;
+  const bar=document.createElement('tr');
+  bar.className='inlinebar';
+  bar.innerHTML='<td colspan="4"><div class="inline-actions"><button type="button" class="ins-disc">'+T('+ 折扣')+'</button><button type="button" class="ins-fee">'+T('+ 环保费/押金')+'</button><button type="button" class="ins-item">'+T('+ 下方插商品')+'</button><button type="button" class="inline-close" aria-label="'+T('收起')+'">×</button></div></td>';
+  const end=groupEndNoBar(_selectedItem);
+  end.parentNode.insertBefore(bar, end.nextElementSibling);
+  bar.querySelector('.ins-disc').addEventListener('click',e=>{ e.stopPropagation(); insertDiscountUnderSelected(); });
+  bar.querySelector('.ins-fee').addEventListener('click',e=>{ e.stopPropagation(); insertFeeUnderSelected(); });
+  bar.querySelector('.ins-item').addEventListener('click',e=>{ e.stopPropagation(); insertItemBelowSelected(); });
+  bar.querySelector('.inline-close').addEventListener('click',e=>{ e.stopPropagation(); clearItemSelection(); });
+}
+function selectItemRow(tr){
+  if(!tr || !tr.classList.contains('itemrow')) return;
+  if(_selectedItem && _selectedItem!==tr) _selectedItem.classList.remove('row-selected');
+  _selectedItem=tr;
+  tr.classList.add('row-selected');
+  placeInlineBar();
+  syncBottomInsertLabels();
+}
+function insertDiscountUnderSelected(){
+  if(!_selectedItem || !_selectedItem.isConnected) return;
+  const d=document.createElement('tr'); d.className='itemrow-discount discrow';
+  d.innerHTML='<td colspan="4"><div class="sub-line"><span class="disc-label">↳ '+T('折扣')+'<span class="dcode"></span></span><input class="field f-discount" inputmode="decimal" type="text" autocomplete="off" aria-label="'+T('折扣金额')+'"><button type="button" class="rowdelbtn" aria-label="'+T('删除这行')+'" title="'+T('删除这行')+'">×</button></div></td>';
+  d.querySelector('.f-discount').addEventListener('input',()=>refreshCountAfterRowEdit());
+  d.querySelector('.rowdelbtn').addEventListener('click',()=>{ d.remove(); refreshCountAfterRowEdit(); placeInlineBar(); });
+  const end=groupEndNoBar(_selectedItem);
+  end.parentNode.insertBefore(d, end.nextElementSibling);
+  _selectedItem.dataset.hasDiscount='1';
+  placeInlineBar();
+  refreshCountAfterRowEdit();
+  d.querySelector('.f-discount').focus();
+}
+function insertFeeUnderSelected(){
+  if(!_selectedItem || !_selectedItem.isConnected) return;
+  const end=groupEndNoBar(_selectedItem);
+  const fee=createFeeRow({fee_name:'',amount:'',manual:true}, end);
+  placeInlineBar();
+  refreshCountAfterRowEdit();
+  const amt=fee&&fee.querySelector('.f-fee-amount'); if(amt) amt.focus();
+}
+function insertItemBelowSelected(){
+  const tb=$('items');
+  let after=null;
+  if(_selectedItem && _selectedItem.isConnected){
+    const end=groupEndNoBar(_selectedItem);
+    after=end.nextElementSibling && end.nextElementSibling.classList.contains('inlinebar') ? end.nextElementSibling : end;
+  }
+  const tr=createItemRow({item_code:'',item_name:'',price:'',discount:'',manual:true});
+  if(after && after.parentNode===tb) tb.insertBefore(tr, after.nextElementSibling);
+  selectItemRow(tr);
+  refreshCountAfterRowEdit();
+  const c=tr.querySelector('.f-code'); if(c) c.focus();
+}
+function ownerItemOf(node){
+  let tr=node;
+  while(tr && tr.tagName!=='TR') tr=tr.parentElement;
+  if(!tr) return null;
+  if(tr.classList.contains('itemrow')) return tr;
+  if(tr.classList.contains('discrow')||tr.classList.contains('feerow')){
+    let p=tr.previousElementSibling;
+    while(p && !p.classList.contains('itemrow')) p=p.previousElementSibling;
+    return p;
+  }
+  return null;
+}
+document.addEventListener('click',e=>{
+  if(!e.target.closest || !e.target.closest('#result')) return;
+  if(e.target.closest('.rowdelbtn')) return;
+  if(e.target.closest('tr.inlinebar') || e.target.closest('#addItemBtn') || e.target.closest('#addFeeBtn')) return;
+  const row=e.target.closest('#items tr');
+  const owner=row?ownerItemOf(row):null;
+  if(owner){ selectItemRow(owner); return; }
+  if(_selectedItem) clearItemSelection();
+});
+document.addEventListener('focusin',e=>{
+  if(!e.target.closest || !e.target.closest('#items')) return;
+  if(e.target.closest('tr.inlinebar')) return;
+  const owner=ownerItemOf(e.target);
+  if(owner) selectItemRow(owner);
+});
+
+$('addItemBtn').addEventListener('click',()=>{ if(_selectedItem && _selectedItem.isConnected){ insertItemBelowSelected(); return; } const tr=createItemRow({item_code:'',item_name:'',price:'',discount:'',manual:true}); refreshCountAfterRowEdit(); const c=tr&&tr.querySelector('.f-code'); if(c) c.focus(); });
+$('addFeeBtn').addEventListener('click',()=>{ if(_selectedItem && _selectedItem.isConnected){ insertFeeUnderSelected(); return; } const rows=[...document.querySelectorAll('#items tr.itemrow')]; const lastItem=rows[rows.length-1]; const anchor=lastItem?_groupEnd(lastItem):null; const tr=createFeeRow({fee_name:'',amount:'',manual:true},anchor); refreshCountAfterRowEdit(); const c=tr&&tr.querySelector('.f-fee-name'); if(c) c.focus(); });
 function resetToHome(){
   for(const e of selectedFiles){ try{URL.revokeObjectURL(e.url);}catch(_){} } selectedFiles=[];
   if(_pendingCapture){ try{URL.revokeObjectURL(_pendingCapture.url);}catch(_){} _pendingCapture=null; }

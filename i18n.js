@@ -4,6 +4,13 @@
 // 跟随系统时，系统语言是 zh 开头就用中文，其他情况用英文。
 (function(){
 const EN = {
+"+ 折扣":"+ Discount",
+"+ 环保费/押金":"+ Fee / Deposit",
+"+ 下方插商品":"+ Item below",
+"+ 在 {c} 下方加一行商品":"+ Add item below {c}",
+"+ 给 {c} 加一行费用（环保费 / 押金）":"+ Add fee / deposit for {c}",
+"收起":"Collapse",
+"票面总计 $":"Printed total $",
 "明细小计 $":"Calculated subtotal $",
 "算出总计 $":"Calculated total $",
 "小票票面总计 $":"Receipt printed total $",
