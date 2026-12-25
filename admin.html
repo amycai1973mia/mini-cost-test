@@ -457,13 +457,16 @@ async function loadData() {
   const savedCat = JSON.parse(localStorage.getItem('mc_admin_catalog_v2') || 'null');
   if (Array.isArray(savedCat) && savedCat.length) {
     catalogItems = savedCat;
+    const rawFill = Array.isArray(window.COSTCO_CATALOG) ? window.COSTCO_CATALOG : [];
+    const zhMap = new Map(rawFill.map(x => [String(x.item_code || ''), String(x.nameZh || x.name_zh || '')]));
+    catalogItems = catalogItems.map(c => (!c.name_zh && zhMap.get(String(c.item_code))) ? { ...c, name_zh: zhMap.get(String(c.item_code)) } : c);
   } else {
     const raw = Array.isArray(window.COSTCO_CATALOG) ? window.COSTCO_CATALOG : [];
     catalogItems = raw.map(x => ({
       item_code: String(x.item_code || ''),
       barcode: String(x.barcode || ''),
       name_en: String(x.name || ''),
-      name_zh: String(x.name_zh || ''),
+      name_zh: String(x.nameZh || x.name_zh || ''),
       regularPrice: x.regularPrice != null ? Number(x.regularPrice) : ''
     }));
   }

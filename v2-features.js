@@ -268,6 +268,64 @@
     return new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
   }
 
+
+  const NAME_SYNONYMS = [
+    ['披萨','pizza'],
+    ['尿布','纸尿裤','diaper','diapers'],
+    ['咖啡','coffee'],
+    ['牛奶','milk','homo'],
+    ['面巾纸','纸巾','卷纸','facial','tissue','towel','scotties'],
+    ['腰果','坚果','杏仁','cashew','cashe','almond','nut','nuts'],
+    ['鸡蛋','egg','eggs'],
+    ['牛肉','beef'],
+    ['鸡肉','chicken'],
+    ['猪肉','pork'],
+    ['三文鱼','salmon'],
+    ['酸奶','yogurt','activia'],
+    ['奶酪','芝士','cheese','cheddar','brie'],
+    ['黄油','butter'],
+    ['面包','可颂','bread','croissant'],
+    ['大米','rice'],
+    ['油','oil'],
+    ['水','water'],
+    ['巧克力','可可','热巧克力','chocolate','cocoa'],
+    ['洗发','洗发水','shampoo'],
+    ['洗衣','洗衣液','detergent','downy'],
+    ['维生素','鱼油','vitamin'],
+    ['苹果','apple'],['香蕉','banana'],['橙子','orange'],['葡萄','grape'],['草莓','strawberry'],['蓝莓','blueberry'],['樱桃','cherry'],['菠萝','pineapple'],
+    ['虾','shrimp'],['香肠','sausage'],['培根','bacon'],
+    ['可乐','coke','pepsi'],['果汁','juice'],['茶','tea']
+  ];
+
+  function catalogByCode(code) {
+    const list = window.COSTCO_CATALOG;
+    if (!Array.isArray(list) || !code) return null;
+    return list.find(x => String(x.item_code || '') === String(code)) || null;
+  }
+
+  function synonymTerms(q) {
+    const ql = String(q || '').trim().toLowerCase();
+    const terms = new Set([ql]);
+    for (const group of NAME_SYNONYMS) {
+      const hit = group.some(t => {
+        const tl = t.toLowerCase();
+        return ql === tl || ql.includes(tl) || tl.includes(ql);
+      });
+      if (hit) group.forEach(t => terms.add(t.toLowerCase()));
+    }
+    return [...terms].filter(Boolean);
+  }
+
+  function itemMatchesHistoryQuery(code, name, q, isCodeQuery, ql) {
+    if (isCodeQuery) return code === q || code.indexOf(q) === 0;
+    if (code === q || code.indexOf(q) === 0) return true;
+    const cat = catalogByCode(code);
+    const hay = [name, cat && cat.name, cat && (cat.nameZh || cat.name_zh)].map(x => String(x || '').toLowerCase()).join(' ');
+    if (hay.includes(ql)) return true;
+    const terms = synonymTerms(q);
+    return terms.some(t => t && hay.includes(t));
+  }
+
   function searchReceipts(receipts, query, rangeDays) {
     const q = String(query || '').trim();
     if (!q) return null;
@@ -291,9 +349,7 @@
         if (it.is_discount || it.is_fee) continue;
         const code = String(it.item_code || '').trim();
         const name = String(it.item_name || '');
-        const hit = isCodeQuery
-          ? (code === q)
-          : (code === q || name.toLowerCase().includes(ql));
+        const hit = itemMatchesHistoryQuery(code, name, q, isCodeQuery, ql);
         if (!hit) continue;
         const net = (window.MiniCost && typeof MiniCost.netPaid === 'function')
           ? MiniCost.netPaid(it)

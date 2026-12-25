@@ -33,15 +33,15 @@ function overlay() {
   return (_overlayP = new Promise(resolve => {
     const d = document.createElement('div');
     d.id = 'cloudLogin';
-    d.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px';
-    d.innerHTML = '<div style="background:#fff;border-radius:16px;padding:20px;max-width:400px;width:100%;font-size:18px;line-height:1.5">'
+    d.style.cssText = 'position:relative;z-index:5;margin:8px 12px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:10px 12px;box-shadow:0 1px 4px rgba(15,23,42,.08)';
+    d.innerHTML = '<div style="font-size:15px;line-height:1.45">'
       + '<div style="font-size:24px;font-weight:700;margin-bottom:6px">' + tr('登录 Mini Cost') + '</div>'
       + '<p style="font-size:15px;color:#555;margin:0 0 10px">' + tr('用 Google 账号登录后，小票和待购会存进云端，换手机也能查到。') + '</p>'
-      + '<button id="clGoogle" style="width:100%;font-size:21px;padding:14px;margin-top:8px;background:#fff;color:#1f1f1f;border:2px solid #747775;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:10px">'
+      + '<button id="clGoogle" style="width:100%;font-size:16px;padding:10px;margin-top:6px;min-height:44px;background:#fff;color:#1f1f1f;border:2px solid #747775;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:10px">'
       + '<svg width="22" height="22" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.3 0 11.6-2.1 15.5-5.7l-7.7-6c-2.1 1.4-4.9 2.3-7.8 2.3-6.3 0-11.6-4.1-13.5-9.9l-7.9 6.2C6.5 42.6 14.6 48 24 48z"/></svg>'
       + tr('用 Google 账号登录') + '</button>'
       + '<p id="clMsg" style="color:#b00020;font-size:16px;min-height:1em"></p></div>';
-    document.body.appendChild(d);
+    document.body.insertBefore(d, document.body.firstChild);
     const msg = t => { d.querySelector('#clMsg').textContent = t; };
     const errTxt = e => {
       const c = (e && e.code) || '';
@@ -70,6 +70,18 @@ function overlay() {
   }));
 }
 
+function showLoginBanner() {
+  if (isTestEntry()) return;
+  if (auth.currentUser) return;
+  if (document.getElementById('cloudLogin')) return;
+  overlay();
+}
+onAuthStateChanged(auth, u => {
+  const d = document.getElementById('cloudLogin');
+  if (u && d) d.remove();
+  if (!u) showLoginBanner();
+});
+
 async function requireUser() {
   const u = (await ready) || auth.currentUser;
   return u || overlay();
@@ -78,8 +90,12 @@ async function requireUser() {
 function nowISO() { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; }
 function clean(o) { return JSON.parse(JSON.stringify(o, (k, v) => v === undefined ? null : v)); }
 
+function isTestEntry() {
+  try { return new URLSearchParams(location.search).get('test') === '1' || localStorage.getItem('mini_cost_test_mode') === '1'; } catch (e) { return false; }
+}
 async function listMine(col) {
-  const u = await requireUser();
+  const u = (await ready) || auth.currentUser;
+  if (!u) { showLoginBanner(); return []; }
   const s = await getDocs(query(collection(db, col), where('userId', '==', u.uid)));
   return s.docs.map(x => ({ ...x.data(), id: x.id }));
 }
