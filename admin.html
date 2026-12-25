@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Mini Cost · 老板后台 / Owner Admin</title>
+<style>
+:root{
+  --bg:#f4f6fb;--card:#ffffff;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;
+  --pri:#0b5ed7;--pri-soft:#eff6ff;--ok:#15803d;--ok-soft:#dcfce7;
+  --warn:#b45309;--warn-soft:#fef3c7;--err:#b91c1c;--err-soft:#fee2e2;
+  --radius:14px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;font-size:15px;line-height:1.5}
+button,input,select{font:inherit}
+[hidden]{display:none!important}
+
+/* Auth gate */
+.gate-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.gate-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px 24px;max-width:440px;width:100%;box-shadow:0 12px 30px rgba(15,23,42,.08)}
+.gate-card h1{margin:0 0 8px;font-size:22px}
+.gate-card p{margin:0 0 16px;color:var(--muted);font-size:14.5px}
+.gate-badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#eef2ff;color:#3730a3;margin-bottom:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:8px 15px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:600;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:#94a3b8}
+.btn.pri{background:var(--pri);color:#fff;border-color:var(--pri)}
+.btn.pri:hover{background:#094db3}
+.btn.ok{background:var(--ok);color:#fff;border-color:var(--ok)}
+.btn.danger{background:#fff;color:var(--err);border-color:#fca5a5}
+.btn.sm{min-height:32px;padding:4px 10px;font-size:13px;border-radius:8px}
+
+/* Top bar */
+.topbar{position:sticky;top:0;z-index:30;background:#0f172a;color:#fff;border-bottom:1px solid rgba(255,255,255,.1)}
+.topbar-in{max-width:1240px;margin:0 auto;padding:12px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px}
+.brand b{font-size:18px;letter-spacing:.2px}
+.sample-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:12.5px;font-weight:700}
+.top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.top-actions .btn{background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.22);min-height:34px;padding:5px 12px;font-size:13.5px}
+.top-actions .btn:hover{background:rgba(255,255,255,.18)}
+
+/* Sample banner */
+.sample-banner{background:#fffbeb;border-bottom:1px solid #fde68a;color:#92400e;padding:9px 18px;font-size:13.5px}
+.sample-banner-in{max-width:1240px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+
+/* Nav tabs */
+.navwrap{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:58px;z-index:20}
+.navtabs{max-width:1240px;margin:0 auto;padding:0 14px;display:flex;gap:4px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.navtab{appearance:none;background:none;border:0;border-bottom:3px solid transparent;padding:13px 16px;font-size:15px;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap}
+.navtab.active{color:var(--pri);border-bottom-color:var(--pri)}
+
+/* Main container */
+.main{max-width:1240px;margin:0 auto;padding:18px}
+.sec-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.sec-head h2{margin:0;font-size:20px}
+.privacy-note{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:10px;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;font-size:13px;font-weight:600}
+
+/* KPI grid */
+.kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.kpi .k{color:var(--muted);font-size:13px;font-weight:600}
+.kpi .v{font-size:28px;font-weight:800;margin:6px 0 4px;font-variant-numeric:tabular-nums}
+.kpi .s{font-size:12.5px;color:var(--muted)}
+
+/* Filters & toolbar */
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.toolbar input,.toolbar select{min-height:40px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:var(--ink)}
+.toolbar input[type="search"],.toolbar input[type="text"]{flex:1 1 200px;min-width:160px}
+
+/* Table */
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:#fff}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+th{background:#f8fafc;color:#475569;font-size:12.5px;font-weight:700;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+#view-dashboard table th,#view-dashboard table td{font-variant-numeric:tabular-nums}
+#view-dashboard table th:not(:first-child),#view-dashboard table td.num{text-align:right}
+.chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.chip.ok{background:var(--ok-soft);color:var(--ok)}
+.chip.warn{background:var(--warn-soft);color:var(--warn)}
+.chip.err{background:var(--err-soft);color:var(--err)}
+.chip.blue{background:var(--pri-soft);color:var(--pri)}
+.chip.grey{background:#f1f5f9;color:#475569}
+
+/* Modal */
+.modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal-box{background:#fff;border-radius:16px;padding:22px;max-width:480px;width:100%;max-height:90vh;overflow-y:auto;box-shadow:0 24px 48px rgba(15,23,42,.22)}
+.modal-box h3{margin:0 0 14px;font-size:18px}
+.field-row{margin-bottom:12px}
+.field-row label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:4px}
+.field-row input,.field-row select{width:100%;min-height:40px;padding:8px 11px;border:1px solid #cbd5e1;border-radius:10px}
+.modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+
+.pager{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;font-size:13.5px;color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600;z-index:90;box-shadow:0 10px 24px rgba(0,0,0,.22)}
+
+@media (max-width:900px){
+  .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:560px){
+  .main{padding:12px}
+  .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .kpi .v{font-size:22px}
+  .navtab{padding:11px 12px;font-size:14px}
+  .topbar-in{padding:10px 12px}
+  th,td{padding:9px 8px;font-size:13px}
+}
+</style>
+</head>
+<body>
+
+<!-- Auth Gate (shown when not ?test=1 and not verified owner) -->
+<div id="authGate" class="gate-wrap">
+  <div class="gate-card">
+    <span class="gate-badge" data-t="gateBadge">老板专属后台 · Owner Only</span>
+    <h1 data-t="gateTitle">Mini Cost 运营管理台</h1>
+    <p id="gateDesc" data-t="gateDesc">仅限老板白名单 Google 账号登录访问。普通客户账号将被系统与 Firestore 规则双重拦截。</p>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <button type="button" class="btn pri" id="googleLoginBtn" data-t="googleLogin">使用老板 Google 账号登录</button>
+      <button type="button" class="btn" id="gateLogoutBtn" hidden data-t="switchAccount">退出并切换账号</button>
+      <button type="button" class="btn" id="gateLangBtn">EN / 中文</button>
+    </div>
+    <p id="gateErr" style="color:var(--err);font-weight:600;margin:12px 0 0;min-height:1.2em"></p>
+  </div>
+</div>
+
+<!-- Main Admin App (strictly hidden until owner verified or ?test=1) -->
+<div id="adminApp" hidden>
+  <header class="topbar">
+    <div class="topbar-in">
+      <div class="brand">
+        <b>Mini Cost</b>
+        <span style="opacity:.8;font-size:14px" data-t="adminSubtitle">老板专属后台</span>
+        <span id="samplePill" class="sample-pill" hidden data-t="sampleBadge">示例数据 · Sample Data</span>
+      </div>
+      <div class="top-actions">
+        <span id="ownerEmailBadge" style="font-size:13px;opacity:.85"></span>
+        <button type="button" class="btn" id="langToggle">EN</button>
+        <button type="button" class="btn" id="logoutBtn" hidden data-t="logout">退出登录</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="sampleBanner" class="sample-banner" hidden>
+    <div class="sample-banner-in">
+      <span data-t="sampleBannerText">当前为测试原型模式（?test=1）：看板与异常样本为示例数据，折扣总库与项目表已载入本地真实数据；所有修改仅保存在本机浏览器，不写正式云端库。</span>
+    </div>
+  </div>
+
+  <nav class="navwrap" aria-label="Admin Views">
+    <div class="navtabs" id="adminTabs">
+      <button type="button" class="navtab active" data-tab="dashboard" data-t="tabDashboard">数据看板</button>
+      <button type="button" class="navtab" data-tab="discounts" data-t="tabDiscounts">云端折扣总库</button>
+      <button type="button" class="navtab" data-tab="catalog" data-t="tabCatalog">总项目表</button>
+      <button type="button" class="navtab" data-tab="samples" data-t="tabSamples">异常样本</button>
+    </div>
+  </nav>
+
+  <main class="main">
+    <!-- 1. Dashboard -->
+    <section id="view-dashboard" class="admin-view">
+      <div class="sec-head">
+        <h2 data-t="dashTitle">运营数据看板</h2>
+        <span class="privacy-note" data-t="privacyNote">🔒 仅汇总脱敏计数，不读取客户个人小票隐私</span>
+      </div>
+      <div class="kpi-grid" id="kpiGrid"></div>
+      <div class="card">
+        <div class="sec-head" style="margin-bottom:10px">
+          <h3 style="margin:0;font-size:16px" data-t="activityTitle">近 7 天汇总动态流水（脱敏计数）</h3>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-t="colDate">日期</th>
+                <th class="num" data-t="colDau">活跃客户数</th>
+                <th class="num" data-t="colScans">录票次数</th>
+                <th class="num" data-t="colMatches">调价命中数</th>
+                <th class="num" data-t="colWishes">新增待购</th>
+              </tr>
+            </thead>
+            <tbody id="activityTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Cloud Discounts Master -->
+    <section id="view-discounts" class="admin-view" hidden>
+      <div class="sec-head">
+        <h2 data-t="discTitle">云端折扣总库</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn pri" id="addDiscBtn" data-t="addDisc">＋ 新增折扣</button>
+          <button type="button" class="btn ok" id="exportDiscBtn" data-t="exportDisc">⬇ 一键导出 discounts.json</button>
+        </div>
+      </div>
+      <div class="toolbar">
+        <input type="search" id="discSearch" data-t-ph="discSearchPh" placeholder="按货号或品名筛选…">
+        <select id="discSourceFilter">
+          <option value="all" data-t="srcAll">全部来源</option>
+          <option value="official" data-t="srcOfficial">官网折扣</option>
+          <option value="store" data-t="srcStore">门店补录</option>
+          <option value="friend" data-t="srcFriend">朋友分享</option>
+        </select>
+        <select id="discValidFilter">
+          <option value="all" data-t="validAll">全部有效期</option>
+          <option value="valid" data-t="validNow">有效期内</option>
+          <option value="expired" data-t="validExp">已过期/未注明</option>
+          <option value="inactive" data-t="validOff">已下架</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-t="colCode">货号</th>
+              <th data-t="colName">商品名称</th>
+              <th data-t="colReg">原价</th>
+              <th data-t="colSale">折后价</th>
+              <th data-t="colSource">来源</th>
+              <th data-t="colValid">有效期至</th>
+              <th data-t="colStatus">状态</th>
+              <th data-t="colAction">操作</th>
+            </tr>
+          </thead>
+          <tbody id="discTbody"></tbody>
+        </table>
+      </div>
+      <div class="pager" id="discPager"></div>
+    </section>
+
+    <!-- 3. Master Catalog -->
+    <section id="view-catalog" class="admin-view" hidden>
+      <div class="sec-head">
+        <h2 data-t="catTitle">总项目表（货号为主键）</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn pri" id="addCatBtn" data-t="addCat">＋ 新增商品</button>
+          <button type="button" class="btn ok" id="exportCatBtn" data-t="exportCat">⬇ 一键导出 catalog.json</button>
+        </div>
+      </div>
+      <div class="toolbar">
+        <input type="search" id="catSearch" data-t-ph="catSearchPh" placeholder="搜索货号、条形码或中英文品名…">
+        <span id="catCountBadge" class="chip blue"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-t="colCode">货号（主键）</th>
+              <th data-t="colBarcode">条形码（可选）</th>
+              <th data-t="colNameEn">标准英文品名</th>
+              <th data-t="colNameZh">标准中文品名</th>
+              <th data-t="colReg">参考价</th>
+              <th data-t="colAction">操作</th>
+            </tr>
+          </thead>
+          <tbody id="catTbody"></tbody>
+        </table>
+      </div>
+      <div class="pager" id="catPager"></div>
+    </section>
+
+    <!-- 4. Discrepancy Samples -->
+    <section id="view-samples" class="admin-view" hidden>
+      <div class="sec-head">
+        <h2 data-t="sampTitle">识别差额异常样本</h2>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <select id="sampStatusFilter" style="min-height:36px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:10px;background:#fff">
+            <option value="all" data-t="sampAll">全部状态</option>
+            <option value="pending" data-t="sampPending">待排查</option>
+            <option value="resolved" data-t="sampResolved">已纠错</option>
+          </select>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-t="colSampId">样本号</th>
+              <th data-t="colStore">门店 / 日期</th>
+              <th data-t="colCalcSub">明细小计+税</th>
+              <th data-t="colRecTotal">票面总计</th>
+              <th data-t="colDiff">差额</th>
+              <th data-t="colNote">异常说明（已脱敏）</th>
+              <th data-t="colStatus">状态</th>
+              <th data-t="colAction">操作</th>
+            </tr>
+          </thead>
+          <tbody id="sampTbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Modal for Add/Edit -->
+<div id="editModal" class="modal-bg" hidden role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <h3 id="modalTitle"></h3>
+    <form id="modalForm"></form>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="./costco-catalog.js"></script>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+
+const OWNER_EMAIL = 'amycai1973@gmail.com';
+const isTestMode = new URLSearchParams(location.search).get('test') === '1';
+
+const DICT = {
+  zh: {
+    gateBadge:'老板专属后台 · Owner Only', gateTitle:'Mini Cost 运营管理台',
+    gateDesc:'仅限老板白名单 Google 账号登录访问。普通客户账号将被系统与 Firestore 规则双重拦截。',
+    googleLogin:'使用老板 Google 账号登录', switchAccount:'退出并切换账号',
+    adminSubtitle:'老板专属后台', sampleBadge:'示例数据 · Sample Data', logout:'退出登录',
+    sampleBannerText:'当前为测试原型模式（?test=1）：看板与异常样本为示例数据，折扣总库与项目表已载入本地真实数据；所有修改仅保存在本机浏览器，不写正式云端库。',
+    tabDashboard:'数据看板', tabDiscounts:'云端折扣总库', tabCatalog:'总项目表', tabSamples:'异常样本',
+    dashTitle:'运营数据看板', privacyNote:'🔒 仅汇总脱敏计数，不读取客户个人小票隐私',
+    activityTitle:'近 7 天汇总动态流水（脱敏计数）',
+    kpiTotalUsers:'总客户数', kpiDau:'日活客户 (DAU)', kpiWau:'周活客户 (WAU)', kpiActiveDisc:'有效折扣条数',
+    kpiSubUsers:'去重注册账号（脱敏）', kpiSubDau:'今日打开或查价人数', kpiSubWau:'近 7 天活跃人数', kpiSubDisc:'可导出至客户端轻量包',
+    colDate:'日期', colDau:'活跃客户数', colScans:'录票次数', colMatches:'调价命中数', colWishes:'新增待购',
+    discTitle:'云端折扣总库', addDisc:'＋ 新增折扣', exportDisc:'⬇ 一键导出 discounts.json',
+    discSearchPh:'按货号或品名筛选…', srcAll:'全部来源', srcOfficial:'官网折扣', srcStore:'门店补录', srcFriend:'朋友分享',
+    validAll:'全部有效期', validNow:'有效期内', validExp:'已过期/未注明', validOff:'已下架',
+    colCode:'货号', colName:'商品名称', colReg:'原价', colSale:'折后价', colSource:'来源', colValid:'有效期至', colStatus:'状态', colAction:'操作',
+    stActive:'已上架', stInactive:'已下架', btnEdit:'编辑', btnUnlist:'下架', btnRestore:'恢复',
+    catTitle:'总项目表（货号为主键）', addCat:'＋ 新增商品', exportCat:'⬇ 一键导出 catalog.json',
+    catSearchPh:'搜索货号、条形码或中英文品名…', colBarcode:'条形码（可选）', colNameEn:'标准英文品名', colNameZh:'标准中文品名',
+    sampTitle:'识别差额异常样本', sampAll:'全部状态', sampPending:'待排查', sampResolved:'已纠错',
+    colSampId:'样本号', colStore:'门店 / 日期', colCalcSub:'明细小计+税', colRecTotal:'票面总计', colDiff:'差额', colNote:'异常说明（已脱敏）',
+    btnResolve:'标记已纠错', btnReopen:'恢复待排查',
+    denied:'无权访问：当前账号 ({e}) 不在老板白名单内，已拦截。',
+    cancel:'取消', save:'保存',
+    prev:'上一页', next:'下一页', pageInfo:'第 {p}/{t} 页 · 共 {n} 条',
+    exportedDisc:'已导出 discounts.json（{n} 条有效折扣）',
+    exportedCat:'已导出 catalog.json（{n} 条商品）',
+    savedToast:'已保存'
+  },
+  en: {
+    gateBadge:'Owner Admin Only', gateTitle:'Mini Cost Owner Portal',
+    gateDesc:'Restricted to the owner whitelist Google account. Non-owner accounts are blocked by both frontend and Firestore Security Rules.',
+    googleLogin:'Sign in with Owner Google Account', switchAccount:'Sign out & switch account',
+    adminSubtitle:'Owner Admin', sampleBadge:'Sample Data', logout:'Sign out',
+    sampleBannerText:'Prototype test mode (?test=1): Dashboard & discrepancy samples use sample data; Discounts & Catalog load real local data. Edits stay local.',
+    tabDashboard:'Dashboard', tabDiscounts:'Cloud Discounts', tabCatalog:'Master Catalog', tabSamples:'Discrepancies',
+    dashTitle:'Operations Dashboard', privacyNote:'🔒 Aggregated anonymized counts only — never reads personal receipts',
+    activityTitle:'Last 7 Days Activity Stream (Anonymized Counts)',
+    kpiTotalUsers:'Total Customers', kpiDau:'Daily Active (DAU)', kpiWau:'Weekly Active (WAU)', kpiActiveDisc:'Active Discounts',
+    kpiSubUsers:'Unique accounts (anonymized)', kpiSubDau:'Active today', kpiSubWau:'Active in last 7 days', kpiSubDisc:'Ready for discounts.json export',
+    colDate:'Date', colDau:'Active Users', colScans:'Receipt Scans', colMatches:'Price Matches', colWishes:'Wishlist Adds',
+    discTitle:'Cloud Discounts Master', addDisc:'+ Add Discount', exportDisc:'⬇ Export discounts.json',
+    discSearchPh:'Filter by item # or name…', srcAll:'All Sources', srcOfficial:'Official Flyer', srcStore:'Store Entry', srcFriend:'Friend Share',
+    validAll:'All Validity', validNow:'Active Dates', validExp:'Expired / Undated', validOff:'Unlisted',
+    colCode:'Item #', colName:'Item Name', colReg:'Regular', colSale:'Sale', colSource:'Source', colValid:'Valid To', colStatus:'Status', colAction:'Action',
+    stActive:'Active', stInactive:'Unlisted', btnEdit:'Edit', btnUnlist:'Unlist', btnRestore:'Restore',
+    catTitle:'Master Item Catalog (PK: Item #)', addCat:'+ Add Item', exportCat:'⬇ Export catalog.json',
+    catSearchPh:'Search item #, barcode, or EN/ZH name…', colBarcode:'Barcode (opt)', colNameEn:'Standard EN Name', colNameZh:'Standard ZH Name',
+    sampTitle:'OCR & Math Discrepancy Samples', sampAll:'All Status', sampPending:'Pending', sampResolved:'Resolved',
+    colSampId:'Sample ID', colStore:'Store / Date', colCalcSub:'Calc Sub+Tax', colRecTotal:'Receipt Total', colDiff:'Diff', colNote:'Anonymized Note',
+    btnResolve:'Mark Resolved', btnReopen:'Reopen',
+    denied:'Access denied: ({e}) is not on the owner whitelist.',
+    cancel:'Cancel', save:'Save',
+    prev:'Prev', next:'Next', pageInfo:'Page {p}/{t} · {n} total',
+    exportedDisc:'Exported discounts.json ({n} active discounts)',
+    exportedCat:'Exported catalog.json ({n} items)',
+    savedToast:'Saved'
+  }
+};
+
+let lang = localStorage.getItem('mc_admin_lang') || 'zh';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const T = (k, vars) => {
+  let s = (DICT[lang] && DICT[lang][k]) || DICT.zh[k] || k;
+  if (vars) Object.keys(vars).forEach(vk => { s = s.replace('{' + vk + '}', vars[vk]); });
+  return s;
+};
+function toast(msg) {
+  const el = $('toast'); el.textContent = msg; el.hidden = false;
+  clearTimeout(window.__t); window.__t = setTimeout(() => { el.hidden = true; }, 2600);
+}
+function todayISO() {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
+
+// State
+let discounts = [];
+let catalogItems = [];
+let samples = [];
+let discPage = 1, catPage = 1;
+const PAGE_SIZE = 30;
+
+const SAMPLE_ACTIVITY = [
+  { date:'2026-12-25', dau:18, scans:11, matches:4, wishes:7 },
+  { date:'2026-12-24', dau:24, scans:19, matches:6, wishes:9 },
+  { date:'2026-12-23', dau:21, scans:14, matches:5, wishes:6 },
+  { date:'2026-12-22', dau:19, scans:12, matches:3, wishes:8 },
+  { date:'2026-12-21', dau:27, scans:22, matches:7, wishes:11 },
+  { date:'2026-12-20', dau:29, scans:25, matches:8, wishes:14 },
+  { date:'2026-12-19', dau:16, scans:9, matches:2, wishes:5 }
+];
+
+const DEFAULT_SAMPLES = [
+  { id:'SMP-2401', store:'#156 · 2026-12-24', calcTotal:118.42, recTotal:119.52, diff:-1.10, note:'漏识 ENVIRO FEE + DEPOSIT（货号 695035 下两行费用）', status:'pending' },
+  { id:'SMP-2402', store:'#54 · 2026-12-21', calcTotal:204.15, recTotal:200.15, diff:+4.00, note:'TPD 折扣行 -$4.00 折痕模糊未归入商品行', status:'pending' },
+  { id:'SMP-2403', store:'#156 · 2026-12-15', calcTotal:186.30, recTotal:186.30, diff:0.00, note:'长小票拼接重复行已通过新合并规则去重对齐', status:'resolved' },
+  { id:'SMP-2404', store:'#157 · 2026-12-11', calcTotal:94.88, recTotal:95.08, diff:-0.20, note:'单行 DEPOSIT $0.20 位于小计前，已补入明细小计规则', status:'resolved' }
+];
+
+function normSource(s) {
+  const v = String(s || '').toLowerCase();
+  if (v === 'official' || v === 'flyer') return 'official';
+  if (v === 'store' || v === 'receipt' || v === 'wishlist') return 'store';
+  return 'friend';
+}
+function sourceLabel(src) {
+  const n = normSource(src);
+  if (n === 'official') return T('srcOfficial');
+  if (n === 'store') return T('srcStore');
+  return T('srcFriend');
+}
+
+async function loadData() {
+  // 1. Discounts from ./discounts.json + local edits
+  try {
+    const saved = JSON.parse(localStorage.getItem('mc_admin_discounts_v2') || 'null');
+    if (Array.isArray(saved) && saved.length) {
+      discounts = saved;
+    } else {
+      const r = await fetch('./discounts.json');
+      if (r.ok) {
+        const j = await r.json();
+        discounts = (j.items || []).map(x => ({ ...x, source: normSource(x.source), status: x.status || 'active' }));
+      }
+    }
+  } catch (e) {
+    discounts = [];
+  }
+  // Ensure a couple of active future-dated items in test mode so validity filter is demonstrable
+  if (isTestMode && !discounts.some(d => d.saleTo && d.saleTo >= todayISO())) {
+    discounts.unshift(
+      { item_code:'1876246', name:'KIRKLAND OLIVE OIL 2L', regularPrice:29.99, salePrice:23.99, discountAmount:6.00, saleFrom:'2026-12-22', saleTo:'2027-01-04', source:'official', status:'active' },
+      { item_code:'695035', name:'KS SPRING WATER 40PK', regularPrice:5.49, salePrice:4.49, discountAmount:1.00, saleFrom:'2026-12-23', saleTo:'2027-01-05', source:'store', status:'active' }
+    );
+  }
+
+  // 2. Master catalog from window.COSTCO_CATALOG + local edits
+  const savedCat = JSON.parse(localStorage.getItem('mc_admin_catalog_v2') || 'null');
+  if (Array.isArray(savedCat) && savedCat.length) {
+    catalogItems = savedCat;
+  } else {
+    const raw = Array.isArray(window.COSTCO_CATALOG) ? window.COSTCO_CATALOG : [];
+    catalogItems = raw.map(x => ({
+      item_code: String(x.item_code || ''),
+      barcode: String(x.barcode || ''),
+      name_en: String(x.name || ''),
+      name_zh: String(x.name_zh || ''),
+      regularPrice: x.regularPrice != null ? Number(x.regularPrice) : ''
+    }));
+  }
+
+  // 3. Discrepancy samples
+  const savedSamp = JSON.parse(localStorage.getItem('mc_admin_samples_v2') || 'null');
+  samples = Array.isArray(savedSamp) && savedSamp.length ? savedSamp : DEFAULT_SAMPLES.map(x => ({ ...x }));
+}
+
+function saveDiscounts() { localStorage.setItem('mc_admin_discounts_v2', JSON.stringify(discounts)); }
+function saveCatalog() { localStorage.setItem('mc_admin_catalog_v2', JSON.stringify(catalogItems)); }
+function saveSamples() { localStorage.setItem('mc_admin_samples_v2', JSON.stringify(samples)); }
+
+function applyI18n() {
+  document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+  document.querySelectorAll('[data-t]').forEach(el => { el.textContent = T(el.dataset.t); });
+  document.querySelectorAll('[data-t-ph]').forEach(el => { el.placeholder = T(el.dataset.tPh); });
+  $('langToggle').textContent = lang === 'zh' ? 'EN' : '中文';
+  renderDashboard();
+  renderDiscounts();
+  renderCatalog();
+  renderSamples();
+}
+
+function renderDashboard() {
+  const activeCount = discounts.filter(d => d.status !== 'inactive').length;
+  const kpis = [
+    { k: T('kpiTotalUsers'), v: '142', s: T('kpiSubUsers') },
+    { k: T('kpiDau'), v: '18', s: T('kpiSubDau') },
+    { k: T('kpiWau'), v: '63', s: T('kpiSubWau') },
+    { k: T('kpiActiveDisc'), v: String(activeCount), s: T('kpiSubDisc') }
+  ];
+  $('kpiGrid').innerHTML = kpis.map(x =>
+    '<div class="card kpi"><div class="k">' + esc(x.k) + '</div><div class="v">' + esc(x.v) + '</div><div class="s">' + esc(x.s) + '</div></div>'
+  ).join('');
+  $('activityTbody').innerHTML = SAMPLE_ACTIVITY.map(a =>
+    '<tr><td class="num">' + esc(a.date) + '</td><td class="num"><b>' + a.dau + '</b></td><td class="num">' + a.scans + '</td><td class="num">' + a.matches + '</td><td class="num">' + a.wishes + '</td></tr>'
+  ).join('');
+}
+
+function filteredDiscounts() {
+  const q = ($('discSearch').value || '').trim().toLowerCase();
+  const src = $('discSourceFilter').value;
+  const val = $('discValidFilter').value;
+  const td = todayISO();
+  return discounts.filter(d => {
+    if (q && !(String(d.item_code).toLowerCase().includes(q) || String(d.name || '').toLowerCase().includes(q))) return false;
+    if (src !== 'all' && normSource(d.source) !== src) return false;
+    if (val === 'valid' && !(d.status !== 'inactive' && d.saleTo && d.saleTo >= td)) return false;
+    if (val === 'expired' && !(d.status !== 'inactive' && (!d.saleTo || d.saleTo < td))) return false;
+    if (val === 'inactive' && d.status !== 'inactive') return false;
+    return true;
+  });
+}
+
+function renderDiscounts() {
+  const list = filteredDiscounts();
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  if (discPage > totalPages) discPage = totalPages;
+  const slice = list.slice((discPage - 1) * PAGE_SIZE, discPage * PAGE_SIZE);
+  const td = todayISO();
+  $('discTbody').innerHTML = slice.map(d => {
+    const idx = discounts.indexOf(d);
+    const active = d.status !== 'inactive';
+    const validNow = active && d.saleTo && d.saleTo >= td;
+    const statusChip = !active
+      ? '<span class="chip grey">' + esc(T('stInactive')) + '</span>'
+      : (validNow ? '<span class="chip ok">' + esc(T('stActive')) + '</span>' : '<span class="chip warn">' + esc(T('validExp')) + '</span>');
+    return '<tr>'
+      + '<td class="num"><b>' + esc(d.item_code) + '</b></td>'
+      + '<td>' + esc(d.name) + '</td>'
+      + '<td class="num">$' + Number(d.regularPrice || 0).toFixed(2) + '</td>'
+      + '<td class="num" style="color:var(--err);font-weight:700">$' + Number(d.salePrice || 0).toFixed(2) + '</td>'
+      + '<td><span class="chip blue">' + esc(sourceLabel(d.source)) + '</span></td>'
+      + '<td class="num">' + esc(d.saleTo || '—') + '</td>'
+      + '<td>' + statusChip + '</td>'
+      + '<td style="white-space:nowrap"><button type="button" class="btn sm" data-disc-edit="' + idx + '">' + esc(T('btnEdit')) + '</button> '
+      + '<button type="button" class="btn sm ' + (active ? 'danger' : '') + '" data-disc-toggle="' + idx + '">' + esc(active ? T('btnUnlist') : T('btnRestore')) + '</button></td>'
+      + '</tr>';
+  }).join('');
+  $('discPager').innerHTML = '<span>' + esc(T('pageInfo', { p: discPage, t: totalPages, n: list.length })) + '</span>'
+    + '<div style="display:flex;gap:8px"><button type="button" class="btn sm" id="discPrev"' + (discPage <= 1 ? ' disabled' : '') + '>' + esc(T('prev')) + '</button>'
+    + '<button type="button" class="btn sm" id="discNext"' + (discPage >= totalPages ? ' disabled' : '') + '>' + esc(T('next')) + '</button></div>';
+  const dp = $('discPrev'), dn = $('discNext');
+  if (dp) dp.onclick = () => { discPage--; renderDiscounts(); };
+  if (dn) dn.onclick = () => { discPage++; renderDiscounts(); };
+}
+
+function filteredCatalog() {
+  const q = ($('catSearch').value || '').trim().toLowerCase();
+  if (!q) return catalogItems;
+  return catalogItems.filter(c =>
+    String(c.item_code).toLowerCase().includes(q) ||
+    String(c.barcode || '').toLowerCase().includes(q) ||
+    String(c.name_en || '').toLowerCase().includes(q) ||
+    String(c.name_zh || '').toLowerCase().includes(q)
+  );
+}
+
+function renderCatalog() {
+  const list = filteredCatalog();
+  $('catCountBadge').textContent = list.length + ' / ' + catalogItems.length;
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  if (catPage > totalPages) catPage = totalPages;
+  const slice = list.slice((catPage - 1) * PAGE_SIZE, catPage * PAGE_SIZE);
+  $('catTbody').innerHTML = slice.map(c => {
+    const idx = catalogItems.indexOf(c);
+    const p = (c.regularPrice !== '' && c.regularPrice != null) ? '$' + Number(c.regularPrice).toFixed(2) : '—';
+    return '<tr>'
+      + '<td class="num"><b>' + esc(c.item_code) + '</b></td>'
+      + '<td class="num">' + esc(c.barcode || '—') + '</td>'
+      + '<td>' + esc(c.name_en || '—') + '</td>'
+      + '<td>' + esc(c.name_zh || '—') + '</td>'
+      + '<td class="num">' + esc(p) + '</td>'
+      + '<td><button type="button" class="btn sm" data-cat-edit="' + idx + '">' + esc(T('btnEdit')) + '</button></td>'
+      + '</tr>';
+  }).join('');
+  $('catPager').innerHTML = '<span>' + esc(T('pageInfo', { p: catPage, t: totalPages, n: list.length })) + '</span>'
+    + '<div style="display:flex;gap:8px"><button type="button" class="btn sm" id="catPrev"' + (catPage <= 1 ? ' disabled' : '') + '>' + esc(T('prev')) + '</button>'
+    + '<button type="button" class="btn sm" id="catNext"' + (catPage >= totalPages ? ' disabled' : '') + '>' + esc(T('next')) + '</button></div>';
+  const cp = $('catPrev'), cn = $('catNext');
+  if (cp) cp.onclick = () => { catPage--; renderCatalog(); };
+  if (cn) cn.onclick = () => { catPage++; renderCatalog(); };
+}
+
+function renderSamples() {
+  const sf = $('sampStatusFilter').value;
+  const list = samples.filter(s => sf === 'all' || s.status === sf);
+  $('sampTbody').innerHTML = list.map(s => {
+    const idx = samples.indexOf(s);
+    const isRes = s.status === 'resolved';
+    const diffStr = (s.diff > 0 ? '+' : '') + '$' + Number(s.diff).toFixed(2);
+    return '<tr>'
+      + '<td class="num"><b>' + esc(s.id) + '</b></td>'
+      + '<td class="num">' + esc(s.store) + '</td>'
+      + '<td class="num">$' + Number(s.calcTotal).toFixed(2) + '</td>'
+      + '<td class="num">$' + Number(s.recTotal).toFixed(2) + '</td>'
+      + '<td class="num" style="font-weight:700;color:' + (Math.abs(s.diff) > 0.005 ? 'var(--err)' : 'var(--ok)') + '">' + esc(diffStr) + '</td>'
+      + '<td>' + esc(s.note) + '</td>'
+      + '<td><span class="chip ' + (isRes ? 'ok' : 'warn') + '">' + esc(isRes ? T('sampResolved') : T('sampPending')) + '</span></td>'
+      + '<td><button type="button" class="btn sm" data-samp-toggle="' + idx + '">' + esc(isRes ? T('btnReopen') : T('btnResolve')) + '</button></td>'
+      + '</tr>';
+  }).join('');
+}
+
+function downloadJSON(filename, obj) {
+  const blob = new Blob([JSON.stringify(obj)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function openDiscModal(idx) {
+  const isNew = idx == null;
+  const item = isNew ? { item_code:'', name:'', regularPrice:'', salePrice:'', saleTo:'', source:'official', status:'active' } : discounts[idx];
+  $('modalTitle').textContent = isNew ? T('addDisc') : T('btnEdit');
+  $('modalForm').innerHTML = ''
+    + '<div class="field-row"><label>' + esc(T('colCode')) + '</label><input name="item_code" required value="' + esc(item.item_code) + '"></div>'
+    + '<div class="field-row"><label>' + esc(T('colName')) + '</label><input name="name" required value="' + esc(item.name) + '"></div>'
+    + '<div class="field-row"><label>' + esc(T('colReg')) + ' ($)</label><input name="regularPrice" type="number" step="0.01" required value="' + esc(item.regularPrice) + '"></div>'
+    + '<div class="field-row"><label>' + esc(T('colSale')) + ' ($)</label><input name="salePrice" type="number" step="0.01" required value="' + esc(item.salePrice) + '"></div>'
+    + '<div class="field-row"><label>' + esc(T('colSource')) + '</label><select name="source">'
+      + '<option value="official"' + (normSource(item.source)==='official'?' selected':'') + '>' + esc(T('srcOfficial')) + '</option>'
+      + '<option value="store"' + (normSource(item.source)==='store'?' selected':'') + '>' + esc(T('srcStore')) + '</option>'
+      + '<option value="friend"' + (normSource(item.source)==='friend'?' selected':'') + '>' + esc(T('srcFriend')) + '</option>'
+    + '</select></div>'
+    + '<div class="field-row"><label>' + esc(T('colValid')) + ' (YYYY-MM-DD)</label><input name="saleTo" placeholder="2027-01-15" value="' + esc(item.saleTo || '') + '"></div>'
+    + '<div class="modal-actions"><button type="button" class="btn" id="modalCancel">' + esc(T('cancel')) + '</button><button type="submit" class="btn pri">' + esc(T('save')) + '</button></div>';
+  $('editModal').hidden = false;
+  $('modalCancel').onclick = () => { $('editModal').hidden = true; };
+  $('modalForm').onsubmit = e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const reg = Number(fd.get('regularPrice')), sale = Number(fd.get('salePrice'));
+    const rec = {
+      item_code: String(fd.get('item_code')).trim(),
+      name: String(fd.get('name')).trim(),
+      regularPrice: reg,
+      salePrice: sale,
+      discountAmount: Math.round((reg - sale) * 100) / 100,
+      saleTo: String(fd.get('saleTo') || '').trim(),
+      source: String(fd.get('source')),
+      status: item.status || 'active'
+    };
+    if (isNew) discounts.unshift(rec); else discounts[idx] = rec;
+    saveDiscounts();
+    $('editModal').hidden = true;
+    renderDashboard(); renderDiscounts();
+    toast(T('savedToast'));
+  };
+}
+
+function openCatModal(idx) {
+  const isNew = idx == null;
+  const item = isNew ? { item_code:'', barcode:'', name_en:'', name_zh:'', regularPrice:'' } : catalogItems[idx];
+  $('modalTitle').textContent = isNew ? T('addCat') : T('btnEdit');
+  $('modalForm').innerHTML = ''
+    + '<div class="field-row"><label>' + esc(T('colCode')) + '</label><input name="item_code" required value="' + esc(item.item_code) + '"></div>'
+    + '<div class="field-row"><label>' + esc(T('colBarcode')) + '</label><input name="barcode" value="' + esc(item.barcode || '') + '"></div>'
+    + '<div class="field-row"><label>' + esc(T('colNameEn')) + '</label><input name="name_en" required value="' + esc(item.name_en || '') + '"></div>'
+    + '<div class="field-row"><label>' + esc(T('colNameZh')) + '</label><input name="name_zh" value="' + esc(item.name_zh || '') + '"></div>'
+    + '<div class="field-row"><label>' + esc(T('colReg')) + ' ($)</label><input name="regularPrice" type="number" step="0.01" value="' + esc(item.regularPrice === '' ? '' : item.regularPrice) + '"></div>'
+    + '<div class="modal-actions"><button type="button" class="btn" id="modalCancel">' + esc(T('cancel')) + '</button><button type="submit" class="btn pri">' + esc(T('save')) + '</button></div>';
+  $('editModal').hidden = false;
+  $('modalCancel').onclick = () => { $('editModal').hidden = true; };
+  $('modalForm').onsubmit = e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const pv = String(fd.get('regularPrice') || '').trim();
+    const rec = {
+      item_code: String(fd.get('item_code')).trim(),
+      barcode: String(fd.get('barcode') || '').trim(),
+      name_en: String(fd.get('name_en')).trim(),
+      name_zh: String(fd.get('name_zh') || '').trim(),
+      regularPrice: pv === '' ? '' : Number(pv)
+    };
+    if (isNew) catalogItems.unshift(rec); else catalogItems[idx] = rec;
+    saveCatalog();
+    $('editModal').hidden = true;
+    renderCatalog();
+    toast(T('savedToast'));
+  };
+}
+
+function wireEvents() {
+  $('adminTabs').addEventListener('click', e => {
+    const b = e.target.closest('.navtab'); if (!b) return;
+    document.querySelectorAll('.navtab').forEach(x => x.classList.toggle('active', x === b));
+    document.querySelectorAll('.admin-view').forEach(v => { v.hidden = (v.id !== 'view-' + b.dataset.tab); });
+  });
+  $('langToggle').onclick = () => { lang = lang === 'zh' ? 'en' : 'zh'; localStorage.setItem('mc_admin_lang', lang); applyI18n(); };
+  $('gateLangBtn').onclick = () => { lang = lang === 'zh' ? 'en' : 'zh'; localStorage.setItem('mc_admin_lang', lang); applyI18n(); };
+  $('discSearch').oninput = () => { discPage = 1; renderDiscounts(); };
+  $('discSourceFilter').onchange = () => { discPage = 1; renderDiscounts(); };
+  $('discValidFilter').onchange = () => { discPage = 1; renderDiscounts(); };
+  $('catSearch').oninput = () => { catPage = 1; renderCatalog(); };
+  $('sampStatusFilter').onchange = renderSamples;
+  $('addDiscBtn').onclick = () => openDiscModal(null);
+  $('addCatBtn').onclick = () => openCatModal(null);
+
+  $('exportDiscBtn').onclick = () => {
+    const active = discounts.filter(d => d.status !== 'inactive');
+    const payload = { version: todayISO().replace(/-/g, '.') + '.1', updatedAt: new Date().toISOString(), source: 'mini-cost-admin-export', count: active.length, items: active };
+    window.__lastExportedDiscounts = payload;
+    downloadJSON('discounts.json', payload);
+    toast(T('exportedDisc', { n: active.length }));
+  };
+  $('exportCatBtn').onclick = () => {
+    const payload = { version: todayISO().replace(/-/g, '.') + '.1', updatedAt: new Date().toISOString(), count: catalogItems.length, items: catalogItems };
+    window.__lastExportedCatalog = payload;
+    downloadJSON('catalog.json', payload);
+    toast(T('exportedCat', { n: catalogItems.length }));
+  };
+
+  document.addEventListener('click', e => {
+    const de = e.target.closest('[data-disc-edit]');
+    if (de) { openDiscModal(Number(de.dataset.discEdit)); return; }
+    const dt = e.target.closest('[data-disc-toggle]');
+    if (dt) {
+      const i = Number(dt.dataset.discToggle);
+      discounts[i].status = discounts[i].status === 'inactive' ? 'active' : 'inactive';
+      saveDiscounts(); renderDashboard(); renderDiscounts(); toast(T('savedToast')); return;
+    }
+    const ce = e.target.closest('[data-cat-edit]');
+    if (ce) { openCatModal(Number(ce.dataset.catEdit)); return; }
+    const st = e.target.closest('[data-samp-toggle]');
+    if (st) {
+      const i = Number(st.dataset.sampToggle);
+      samples[i].status = samples[i].status === 'resolved' ? 'pending' : 'resolved';
+      saveSamples(); renderSamples(); toast(T('savedToast')); return;
+    }
+  });
+}
+
+async function enterAdmin(emailLabel) {
+  $('authGate').hidden = true;
+  $('adminApp').hidden = false;
+  $('ownerEmailBadge').textContent = emailLabel;
+  if (isTestMode) {
+    $('samplePill').hidden = false;
+    $('sampleBanner').hidden = false;
+  } else {
+    $('logoutBtn').hidden = false;
+  }
+  await loadData();
+  applyI18n();
+}
+
+wireEvents();
+
+if (isTestMode) {
+  enterAdmin('Prototype (?test=1)');
+} else {
+  applyI18n();
+  const app = initializeApp({
+    apiKey: 'AIzaSyCOEJMsFCO0SPMMG3QC6F3d0pZm1D3PExE',
+    authDomain: 'costco-price-app-amy.firebaseapp.com',
+    projectId: 'costco-price-app-amy',
+    storageBucket: 'costco-price-app-amy.firebasestorage.app',
+    messagingSenderId: '594204398090',
+    appId: '1:594204398090:web:8f10e36a5e4c5fdcbc45f3'
+  });
+  const auth = getAuth(app);
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+
+  onAuthStateChanged(auth, u => {
+    if (!u) {
+      $('adminApp').hidden = true;
+      $('authGate').hidden = false;
+      $('gateLogoutBtn').hidden = true;
+      $('gateErr').textContent = '';
+      return;
+    }
+    const em = String(u.email || '').toLowerCase();
+    if (em === OWNER_EMAIL) {
+      enterAdmin(em);
+    } else {
+      $('adminApp').hidden = true;
+      $('authGate').hidden = false;
+      $('gateLogoutBtn').hidden = false;
+      $('gateErr').textContent = T('denied', { e: em });
+    }
+  });
+
+  $('googleLoginBtn').onclick = async () => {
+    $('gateErr').textContent = '';
+    try { await signInWithPopup(auth, provider); } catch (e) { $('gateErr').textContent = (e && e.message) || String(e); }
+  };
+  $('gateLogoutBtn').onclick = async () => { await signOut(auth); };
+  $('logoutBtn').onclick = async () => { await signOut(auth); location.reload(); };
+}
+</script>
+</body>
+</html>

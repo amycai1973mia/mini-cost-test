@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isOwnerAdmin() {
+      return signedIn() && request.auth.token.email == 'amycai1973@gmail.com' && request.auth.token.email_verified == true;
+    }
+    function ownsExisting() { return signedIn() && resource.data.userId == request.auth.uid; }
+    function ownsNew() { return signedIn() && request.resource.data.userId == request.auth.uid; }
+
+    // Customer personal space: strictly own uid only
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+      match /{sub=**} {
+        allow read, write: if signedIn() && request.auth.uid == uid;
+      }
+    }
+    match /receipts/{id} {
+      allow read, delete: if ownsExisting();
+      allow create: if ownsNew() && request.resource.data.items is list
+                    && request.resource.data.items.size() <= 300;
+      allow update: if ownsExisting() && ownsNew();
+    }
+    match /wishlist/{id} {
+      allow read, delete: if ownsExisting();
+      allow create: if ownsNew() && request.resource.data.keys().hasOnly(
+        ['userId','item_code','item_name','price','source','created_at','is_active']);
+      allow update: if ownsExisting() && ownsNew();
+    }
+
+    // Owner Admin collections: hard-blocked unless authenticated as owner whitelist email
+    match /admin_metrics/{doc=**} { allow read, write: if isOwnerAdmin(); }
+    match /admin_activity/{doc=**} { allow read, write: if isOwnerAdmin(); }
+    match /admin_config/{doc=**} { allow read, write: if isOwnerAdmin(); }
+    match /discounts_master/{doc=**} { allow read, write: if isOwnerAdmin(); }
+    match /catalog_master/{doc=**} { allow read, write: if isOwnerAdmin(); }
+    match /discrepancy_samples/{doc=**} { allow read, write: if isOwnerAdmin(); }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}
